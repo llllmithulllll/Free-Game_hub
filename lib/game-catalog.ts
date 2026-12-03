@@ -1,80 +1,62 @@
-type RawgSearchResult = {
-  id: number | string;
-  name: string;
-  background_image?: string | null;
+import { requestJson } from "./http-json";
+
+const endpoint = (process.env.EXPO_PUBLIC_CATALOG_API_URL ||
+  "https://gamepal-gif-search.thakurmithlesh988.workers.dev").replace(/\/$/, "") + "/catalog";
+
+type Named = { name: string };
+type Game = {
+  id: number; name: string; url: string; cover?: { image_id: string }; genres?: Named[];
+  themes?: Named[]; game_modes?: Named[]; platforms?: Named[]; alternative_names?: Named[];
+  age_ratings?: { rating_category?: { rating: string }; rating_content_descriptions?: { description: string }[] }[];
+  screenshots?: { image_id: string }[]; websites?: { url: string }[]; summary?: string; rating?: number;
 };
 
+const labels: Record<string,string> = {
+  "Role-playing (RPG)": "RPG", Simulator: "Simulation", Sport: "Sports",
+  "PC (Microsoft Windows)": "PC", "Xbox Series X|S": "Xbox Series S/X",
+  "Single player": "Singleplayer", "Co-operative": "Co-op", "Open world": "Open World",
+};
+const names = (items: Named[] = []) => items.map(item => labels[item.name] || item.name);
+const image = (id: string, size: string) => `https://images.igdb.com/igdb/image/upload/t_${size}/${id}.jpg`;
+
+async function games(params: Record<string,string>) {
+  const rows = await requestJson<Game[]>(endpoint + "?" + new URLSearchParams(params), 15000);
+  if (!Array.isArray(rows)) throw new Error("Invalid IGDB response");
+  return rows.map(g => {
+    const genres = names(g.genres);
+    const tags = [...names(g.themes), ...names(g.game_modes), ...(g.age_ratings || []).flatMap(r =>
+      [r.rating_category?.rating || "", ...(r.rating_content_descriptions || []).map(d => d.description)])];
+    if (tags.includes("Action") && !genres.includes("Action")) genres.push("Action");
+    return {
+      id: "igdb-" + g.id, title:g.name, genres, genre:genres[0] || "Game", tags,
+      platforms:names(g.platforms), thumbnail:g.cover ? image(g.cover.image_id,"cover_big") : "",
+      website:g.url, steamUrl:g.websites?.find(site => /^https:\/\/store\.steampowered\.com\/app\/\d+(?:\/|$)/i.test(site.url))?.url, description:g.summary || "", rating:g.rating,
+      screenshots:(g.screenshots || []).map(s => ({image:image(s.image_id,"screenshot_big")})),
+      aliases:names(g.alternative_names),
+    };
+  });
+}
+
+export const browseCatalog = (page: number) => games({page:String(page)});
+export const searchCatalog = (q: string) => games({q:removePlatformSuffix(q).trim()});
+export async function catalogDetails(id: string) {
+  if (!/^igdb-[1-9]\d*$/.test(id)) throw new Error("Open this older game from My Games to match its title.");
+  const [game] = await games({id:id.slice(5)});
+  if (!game) throw new Error("This title is unavailable on IGDB.");
+  return game;
+}
+
 export function removePlatformSuffix(name: string): string {
-  return name
-    .replace(/[([]\s*(?:PC|Windows|Steam|Epic Games(?: Store)?|GOG(?:\.com)?|PlayStation(?:\s*[345])?|PS[345]|Xbox(?:\s*(?:One|Series\s*[XS]))?|Nintendo Switch|Switch)\s*[\])]\s*$/i, "")
+  return name.replace(/\s*[([](?:PC|Windows|Steam|Epic Games(?: Store)?|GOG(?:\.com)?|PlayStation(?:\s*[345])?|PS[345]|Xbox(?:\s*(?:One|Series\s*[XS|/]+))?|Nintendo Switch|Switch)[\])]\s*$/i, "")
     .replace(/\s*[-–—|]\s*(?:PC|Windows|Steam|Epic Games(?: Store)?|GOG(?:\.com)?)\s*$/i, "");
 }
 
-function normalizeGameName(name: string): string {
-  const titleWithoutPlatform = name
-    .replace(/[([]\s*(?:PC|Windows|Steam|Epic Games(?: Store)?|GOG(?:\.com)?|PlayStation(?:\s*[345])?|PS[345]|Xbox(?:\s*(?:One|Series\s*[XS]))?|Nintendo Switch|Switch)\s*[\])]\s*$/i, "")
-    .replace(/\s*[-–—|]\s*(?:PC|Windows|Steam|Epic Games(?: Store)?|GOG(?:\.com)?)\s*$/i, "");
-  return titleWithoutPlatform
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
-function scoreTitleMatch(query: string, candidate: string): number {
-  const queryName = normalizeGameName(query);
-  const candidateName = normalizeGameName(candidate);
-  if (!queryName || !candidateName) return 0;
-  if (queryName === candidateName) return 1;
-
-  const queryWords = [...new Set(queryName.split(" ").filter(Boolean))];
-  const candidateWords = [...new Set(candidateName.split(" ").filter(Boolean))];
-  const sharedWords = queryWords.filter((word) => candidateWords.includes(word)).length;
-  const smallerCount = Math.min(queryWords.length, candidateWords.length);
-  // One-word matches (for example, a franchise name shared by several sequels)
-  // are too ambiguous to open automatically.
-  if (smallerCount < 2 || sharedWords < 2) return 0;
-
-  const coverage = sharedWords / smallerCount;
-  const jaccard = sharedWords / (queryWords.length + candidateWords.length - sharedWords);
-  const startsWithMatch = queryName.startsWith(candidateName) || candidateName.startsWith(queryName);
-  return 0.65 * coverage + 0.35 * jaccard + (startsWithMatch ? 0.04 : 0);
-}
-
-/** Finds a claimed giveaway in the same RAWG catalog used by Home. */
-export async function findCatalogGameByTitle(title: string): Promise<RawgSearchResult | null> {
-  const apiKey = process.env.EXPO_PUBLIC_RAWG_API_KEY;
-  if (!apiKey) throw new Error("The game catalog is not configured on this build.");
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12000);
-  try {
-    const searchTitle = title
-      .replace(/[([]\s*(?:PC|Windows|Steam|Epic Games(?: Store)?|GOG(?:\.com)?|PlayStation(?:\s*[345])?|PS[345]|Xbox(?:\s*(?:One|Series\s*[XS]))?|Nintendo Switch|Switch)\s*[\])]\s*$/i, "")
-      .replace(/\s*[-–—|]\s*(?:PC|Windows|Steam|Epic Games(?: Store)?|GOG(?:\.com)?)\s*$/i, "")
-      .trim();
-    const params = `key=${encodeURIComponent(apiKey)}&search=${encodeURIComponent(removePlatformSuffix(searchTitle))}&page_size=10`;
-    const response = await fetch(`https://api.rawg.io/api/games?${params}`, { signal: controller.signal });
-    if (!response.ok) throw new Error(`Game search failed (${response.status}).`);
-    const data = await response.json();
-    const results: RawgSearchResult[] = Array.isArray(data?.results) ? data.results : [];
-    if (!results.length) return null;
-
-    const target = normalizeGameName(title);
-    const exact = results.find((game) => normalizeGameName(game.name) === target);
-    if (exact) return exact;
-
-    const ranked = results
-      .map((game) => ({ game, score: scoreTitleMatch(title, game.name) }))
-      .sort((left, right) => right.score - left.score);
-    const best = ranked[0];
-    const next = ranked[1];
-    // A wrong details page is worse than asking the player to search manually.
-    // Reject low-confidence results and near-ties between similar game names.
-    if (!best || best.score < 0.82 || (next && best.score - next.score < 0.06)) return null;
-    return best.game;
-  } finally {
-    clearTimeout(timeout);
-  }
+const normalize = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+export async function findCatalogGameByTitle(title: string) {
+  const lookupTitle = removePlatformSuffix(removePlatformSuffix(title).replace(/\s+giveaway$/i, "").trim()).trim();
+  const target = normalize(lookupTitle);
+  if (!target) return null;
+  const matches = (await searchCatalog(lookupTitle)).filter(game =>
+    [game.title,...game.aliases].some(name => normalize(name) === target));
+  return matches.length === 1 ? matches[0] : null;
 }

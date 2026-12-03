@@ -1,3 +1,4 @@
+import { catalogDetails } from "@/lib/game-catalog";
 import { auth, db } from "@/lib/firebase";
 import { createThemedStyles, themeColors, useAppTheme } from "@/lib/theme";
 import { isSexualContentGame, shouldFilterSexualContent } from "@/lib/content-filter";
@@ -34,7 +35,10 @@ export default function Details() {
   const { colors } = useAppTheme();
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const { id } = useLocalSearchParams();
+  const { id, libraryId } = useLocalSearchParams<{id: string; libraryId?: string}>();
+  const savedId = libraryId || id;
+  const reviewId = libraryId && /^\d+$/.test(libraryId) ? libraryId : id;
+  const [error, setError] = useState("");
   const [game, setGame] = useState<any>(null);
   const [screenshots, setScreenshots] = useState<any[]>([]);
   const [reviews, setReviews] = useState<any[]>([]);
@@ -43,36 +47,23 @@ export default function Details() {
   const [status, setStatus] = useState<string | null>(null);
   const [contentBlocked, setContentBlocked] = useState(false);
 
-  const cleanHtml = (text: string) => {
-    if (!text) return "";
-    return text
-      .replace(/Minimum:|Recommended:/gi, (match) => `\n${match}\n`)
-      .replace(/<br\s*\/?>/gi, '\n') 
-      .replace(/<[^>]*>?/gm, '')    
-      .replace(/&nbsp;/g, ' ')
-      .trim();
-  };
-
   useEffect(() => {
     if (id) {
       setGame(null);
       setStatus(null);
-      fetchDetails();
-      const q = query(collection(db, "games", id as string, "reviews"));
+      let active = true;
+      void fetchDetails(() => active);
+      const q = query(collection(db, "games", reviewId, "reviews"));
       const unsub = onSnapshot(q, (snap) => setReviews(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
-      return () => unsub();
+      return () => { active = false; unsub(); };
     }
-  }, [id]);
+  }, [id, libraryId]);
 
-  async function fetchDetails() {
+  async function fetchDetails(isActive: () => boolean) {
     try {
       setLoading(true);
       setContentBlocked(false);
-      const apiKey = process.env.EXPO_PUBLIC_RAWG_API_KEY;
-      
-      const res = await fetch(`https://api.rawg.io/api/games/${id}?key=${apiKey}`);
-      const data = await res.json();
-
+      const data = await catalogDetails(id);
       let hideSexualContent = true;
       if (auth.currentUser) {
         const [profileSnap, preferencesSnap] = await Promise.all([
@@ -84,64 +75,28 @@ export default function Details() {
           preferencesSnap.exists() ? preferencesSnap.data().sexualContentFilter : undefined,
         );
       }
-      if (hideSexualContent && isSexualContentGame({
-        name: data.name,
-        description_raw: data.description_raw,
-        genres: data.genres,
-        tags: data.tags,
-        esrb_rating: data.esrb_rating,
-      })) {
+      if (!isActive()) return;
+      if (hideSexualContent && isSexualContentGame(data)) {
         setContentBlocked(true);
         return;
       }
       
-      const screenRes = await fetch(`https://api.rawg.io/api/games/${id}/screenshots?key=${apiKey}`);
-      const screenData = await screenRes.json();
-      setScreenshots(screenData.results || []);
-
-      const redditRes = await fetch(`https://api.rawg.io/api/games/${id}/reddit?key=${apiKey}`);
-      const redditData = await redditRes.json();
-
-      const pcPlatforms = data.platforms?.filter((p: any) => 
-        ["pc", "steam", "epic-games", "gog"].includes(p.platform.slug) ||
-        p.platform.name.toLowerCase().includes("pc")
-      );
-
-      const platformWithReqs = pcPlatforms?.find((p: any) => 
-        p.requirements?.minimum || p.requirements?.recommended
-      );
-
-      const rawReqs = platformWithReqs?.requirements?.minimum || platformWithReqs?.requirements?.recommended;
-
-      const gameObj = {
-        id: id as string,
-        title: data.name,
-        thumbnail: data.background_image,
-        description: data.description_raw || "No description available.",
-        genre: data.genres?.map((g: any) => g.name).join(", "),
-        firstGenre: data.genres?.[0]?.name || "Game",
-        requirements: rawReqs ? cleanHtml(rawReqs) : "No specific PC requirements listed for this title.",
-        website: data.website,
-        ratingsDistribution: data.ratings || [],
-        redditReviews: redditData.results || []
-      };
-
-      setGame(gameObj);
-
+      setScreenshots(data.screenshots);
+      setGame({...data, genre:data.genres.join(", "), description:data.description || "No description available."});
       if (auth.currentUser) {
-        const snap = await getDoc(doc(db, "users", auth.currentUser.uid, "gameStatus", id as string));
-        if (snap.exists()) setStatus(snap.data().status);
+        const snap = await getDoc(doc(db, "users", auth.currentUser.uid, "gameStatus", savedId));
+        if (isActive() && snap.exists()) setStatus(snap.data().status);
       }
     } catch (e) { 
-      console.error(e); 
+      if (isActive()) setError(e instanceof Error ? e.message : "Could not load game details."); 
     } finally { 
-      setLoading(false); 
+      if (isActive()) setLoading(false); 
     }
   }
 
   const submitReview = async () => {
     if (!userReview.trim() || !auth.currentUser) return;
-    await addDoc(collection(db, "games", id as string, "reviews"), {
+    await addDoc(collection(db, "games", reviewId, "reviews"), {
       text: userReview,
       userName: auth.currentUser.displayName || "Gamer",
       userId: auth.currentUser.uid,
@@ -151,15 +106,15 @@ export default function Details() {
   };
 
   const handleShare = async () => {
-    await Share.share({ message: `Check out ${game.title}!\n${game.website || 'https://rawg.io'}` });
+    await Share.share({ message: `Check out ${game.title}!\n${game.website || 'https://www.igdb.com'}` });
   };
 
   const updateStatus = async (newStatus: string) => {
     if (!auth.currentUser) return;
-    await setDoc(doc(db, "users", auth.currentUser.uid, "gameStatus", id as string), {
+    await setDoc(doc(db, "users", auth.currentUser.uid, "gameStatus", savedId), {
       status: newStatus,
       title: game.title,
-      thumbnail: game.thumbnail,
+      thumbnail: game.thumbnail || null,
       updatedAt: serverTimestamp(),
     }, { merge: true });
     setStatus(newStatus);
@@ -187,7 +142,7 @@ export default function Details() {
       </View>
     );
   }
-  if (!game) return <View style={[styles.page, { backgroundColor: colors.background }]}><GamePalLoader size={130} label="Loading game details" /></View>;
+  if (!game) return <View style={styles.page}><Text style={styles.desc}>{error || "Game unavailable."}</Text><Pressable onPress={() => router.back()}><Text style={styles.backText}>Go back</Text></Pressable></View>;
 
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
@@ -236,27 +191,12 @@ export default function Details() {
           renderItem={({ item }) => <Image source={{ uri: item.image }} style={styles.screenshot} />} 
         />
 
-        <Text style={styles.sectionTitle}>Player Sentiment</Text>
-        <View style={styles.ratingBox}>
-          {game.ratingsDistribution.map((r: any) => (
-            <View key={r.title} style={styles.ratingBarRow}>
-              <Text style={styles.ratingLabel}>{r.title.toUpperCase()}</Text>
-              <View style={styles.barBackground}>
-                <View style={[styles.barFill, { width: `${r.percent}%` }]} />
-              </View>
-              <Text style={styles.ratingPercent}>{Math.round(r.percent)}%</Text>
-            </View>
-          ))}
-        </View>
-
+        {typeof game.rating === "number" && <Text style={styles.meta}>IGDB player rating · {Math.round(game.rating)}/100</Text>}
         <Text style={styles.sectionTitle}>About</Text>
         <Text style={styles.desc}>{game.description}</Text>
 
-        <Text style={styles.sectionTitle}>PC Requirements</Text>
-        <View style={styles.reqBox}>
-          <Text style={styles.reqText}>{game.requirements}</Text>
-        </View>
-
+        {game.steamUrl && <Pressable onPress={() => Linking.openURL(game.steamUrl)}><Text style={styles.backText}>PC requirements on Steam ↗</Text></Pressable>}
+        <Pressable onPress={() => Linking.openURL(game.website)}><Text style={styles.backText}>View on IGDB ↗</Text></Pressable>
         <Text style={styles.sectionTitle}>App Reviews</Text>
         <View style={styles.reviewInputContainer}>
           <TextInput 
@@ -279,13 +219,6 @@ export default function Details() {
           </View>
         ))}
 
-        <Text style={styles.sectionTitle}>Reddit Community</Text>
-        {game.redditReviews.slice(0, 3).map((post: any) => (
-          <Pressable key={post.id} style={styles.redditCard} onPress={() => Linking.openURL(post.url)}>
-            <Text style={styles.redditTitle}>{post.name}</Text>
-            <Text style={styles.redditMeta}>View Discussion</Text>
-          </Pressable>
-        ))}
         <View style={{ height: 50 }} />
       </View>
       </ScrollView>

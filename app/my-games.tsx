@@ -14,6 +14,7 @@ type GameEntry = {
   title: string;
   thumbnail?: string | null;
   platforms?: string | string[];
+  giveawayUrl?: string;
   giveawayType?: string;
   status: string;
 };
@@ -84,7 +85,7 @@ export default function MyGames() {
   };
 
   const openGameDetails = async (game: GameEntry) => {
-    if (game.status !== "Claimed") {
+    if (/^igdb-[1-9]\d*$/.test(game.id)) {
       router.push({ pathname: "/details", params: { id: game.id } });
       return;
     }
@@ -101,7 +102,7 @@ export default function MyGames() {
         catalogId = String(catalogGame.id);
         resolvedCatalogIds.current.set(game.id, catalogId);
       }
-      router.push({ pathname: "/details", params: { id: catalogId } });
+      router.push({ pathname: "/details", params: { id: catalogId, ...(game.giveawayUrl || game.status === "Claimed" ? {} : { libraryId: game.id }) } });
     } catch (error) {
       console.error("Could not find claimed game in catalog:", error);
       showAlert("Could not open game", error instanceof Error ? error.message : "Check your connection and try again.");

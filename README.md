@@ -8,12 +8,12 @@ For a screen-by-screen navigation map and requirements for a safe visual redesig
 
 ## Features
 
-- Discover and search games from the RAWG catalog, with genre/platform filters, personalized ordering, featured artwork, and horizontal genre shelves on the web storefront.
-- Claimed-offer title lookup rejects weak or ambiguous RAWG matches rather than opening an unrelated game page.
+- Discover and search games from the IGDB catalog, with genre/platform filters, personalized ordering, featured artwork, and horizontal genre shelves on the web storefront.
+- Claimed-offer title lookup rejects weak or ambiguous IGDB matches rather than opening an unrelated game page.
 - Optional PC setup after game preferences, with a Profile settings entry to manage CPU/GPU/RAM, estimate FPS, and filter game search matches by FPS threshold.
 - Appearance is a settings submenu: switch Light/Dark/Auto, choose Classic, Xbox, PlayStation, Nintendo, Neon, or animated RGB colors, and see matching animated platform/game marks in the Home tab and app backgrounds.
 - Browse free game, DLC/loot, and other offers from GamerPower; claim offers to the personal library, open the giveaway, and share it.
-- Maintain a library of games marked Playing, To Play, Completed, or Claimed. Claimed DLC has its own library filter. Tapping a claimed offer searches RAWG by title and opens the catalog detail page.
+- Maintain a library of games marked Playing, To Play, Completed, or Claimed. Claimed DLC has its own library filter. Tapping a claimed offer searches IGDB by title and opens the catalog detail page.
 - Create an account with date of birth, choose onboarding preferences after login, and apply the age-aware sexual-content filter.
 - Sign in with email/password or Google. Email signup shows and enforces an 8-character minimum with at least one letter and one number. Google accounts complete the same username, date-of-birth, and game-preference onboarding.
 - Search players by username, send/accept friend requests, view accepted friends’ profiles and libraries, and open external Discord/Signal contact links.
@@ -32,7 +32,7 @@ For a screen-by-screen navigation map and requirements for a safe visual redesig
 | Authentication and database | Firebase Auth, Cloud Firestore |
 | User-uploaded avatars | Cloudflare Worker + R2 object storage |
 | Local preference/cache storage | AsyncStorage |
-| Game catalog and detail data | RAWG API |
+| Game catalog and detail data | IGDB API |
 | Free offers | GamerPower API |
 | PC FPS compatibility data | FPSHQ API |
 | Motion | React Native Reanimated and web CSS |
@@ -46,7 +46,7 @@ app/
   login.tsx, signup.tsx       Authentication screens
   preferences.tsx             Post-login preference onboarding
   pc-compatibility.tsx        Private hardware profile and FPS lookup
-  details.tsx                 RAWG game detail page
+  details.tsx                 IGDB game detail page
   edit-profile.tsx            Profile editing and optional photo/GIF upload
   friend-profile.tsx           Accepted friend profile/library
   my-games.tsx                 Personal game library and status filters
@@ -60,7 +60,7 @@ lib/
   firebase.ts                  Firebase initialization
   theme.tsx                    Theme context and themed alerts/styles
   local-notifications.ts       Local notification helpers/settings
-  game-catalog.ts              RAWG title lookup used for claimed offers
+  game-catalog.ts              IGDB title lookup used for claimed offers
   pc-performance.ts            FPSHQ API calls and one-hour local cache
   profile-avatars.ts           Authenticated upload/delete calls to the avatar Worker
   social.ts                    Stable friendship document ID helper
@@ -85,13 +85,13 @@ EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET=
 EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
 EXPO_PUBLIC_FIREBASE_APP_ID=
 EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID=
-EXPO_PUBLIC_RAWG_API_KEY=
+EXPO_PUBLIC_CATALOG_API_URL=https://gamepal-gif-search.thakurmithlesh988.workers.dev
 EXPO_PUBLIC_AVATAR_API_URL=https://gamepal-gif-search.thakurmithlesh988.workers.dev
 EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=
 EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID=
 ```
 
-Use the Firebase web app configuration and a RAWG API key. `EXPO_PUBLIC_AVATAR_API_URL` is an optional override; if omitted, the app uses the deployed GamePal avatar Worker URL. Expo embeds `EXPO_PUBLIC_*` values into builds, so treat distributable APKs as containing those client configuration values. Do not put server credentials or private admin keys in this file.
+Use the Firebase web app configuration. `EXPO_PUBLIC_AVATAR_API_URL` is an optional override; if omitted, the app uses the deployed GamePal avatar Worker URL. Expo embeds `EXPO_PUBLIC_*` values into builds, so treat distributable APKs as containing those client configuration values. Do not put server credentials or private admin keys in this file.
 
 ### Google sign-in setup
 
@@ -166,7 +166,7 @@ Collections used by the app:
 | `users/{uid}/pcProfile/specs` | Private PC hardware profile (CPU/GPU/RAM and forecast settings) |
 | `publicProfiles/{uid}` | Searchable display name/username and optional uploaded avatar URL/key, without email or date of birth |
 | `friendships/{pairId}` | Pending/accepted relationships |
-| `global_games/{gameId}` | Shared catalog cache |
+| `global_games/{gameId}` | Legacy catalog cache |
 | `games/{gameId}/reviews/{reviewId}` | Game reviews |
 
 Existing accounts become discoverable after they open Friends in the updated app once, which creates/backfills their public profile. Friend search queries `publicProfiles`; it does not enumerate Firebase Auth users.
@@ -179,10 +179,25 @@ Profile photos/GIFs are optional. Uploads use a Cloudflare Worker backed by R2 b
 
 - Firestore persistence is in-memory on native; true offline support would require a different native Firestore integration.
 - Giveaway and friend-request notifications are local checks while the app is active. Background/closed-app alerts need a trusted scheduled backend and remote push delivery.
-- The RAWG API key is required for catalog discovery, detail pages, and claimed-offer lookup.
+- Catalog requests go through the Cloudflare Worker. Configure its Twitch credentials using the steps below.
 - FPS lookup can filter up to eight matches from a game search by 30/45/60 FPS; catalog-wide compatibility filtering and extra hardware parameters (such as laptop power limits/VRAM) remain future work. FPSHQ documents game/GPU/CPU forecasts, hardware search, measured-versus-predicted labels, and commercial use with attribution. Fair-use guidance is about 60 requests/minute per IP; the app caches local lookup results for one hour. See [FPSHQ API docs](https://fpshq.com/en/api-docs/).
 - FPS projections are estimates, not promises: resolution, preset, drivers, thermals, RAM, laptop power limits, game patches, and individual scenes affect actual results. The app should clearly display estimate versus measured data and confidence/ranges where returned.
 - A React Native phone app cannot inspect a user’s Windows PC hardware. Users enter their profile manually; a future desktop detector would need a separately reviewed, signed desktop companion and explicit consent.
 - Firestore rules were extended for the private `pcProfile/specs` document. Publish the updated local `firestore.rules` in Firebase Console before testing saves. FPSHQ requires no API key or `.env` value.
 - Friend search only sees public profiles that have been created. Older accounts need to launch the updated app and visit Friends once.
 - `firestore.rules` must be published in the Firebase project. This workspace cannot publish remote Firebase configuration.
+
+## IGDB catalog setup
+
+Register a confidential application in the [Twitch developer console](https://dev.twitch.tv/console/apps). Use the client ID and generated client secret as Worker secrets. From PowerShell:
+
+```powershell
+cd E:\project\app\gif-worker
+npx wrangler secret put IGDB_CLIENT_ID
+npx wrangler secret put IGDB_CLIENT_SECRET
+npx wrangler deploy
+```
+
+Paste each value into its Wrangler prompt. The Expo app uses the existing GamePal Worker URL by default. To use a different Worker, set EXPO_PUBLIC_CATALOG_API_URL to its origin and rebuild. Add your website origin to ALLOWED_ORIGINS for web builds. Verify the deployment by opening the Worker URL with /catalog?q=Portal. A successful response contains game records.
+
+Home, search and details use IGDB. Eligible types include main games, expansions and DLC. Older library entries resolve by a unique normalized title or alias. Ambiguous matches stay in the library. IGDB supplies screenshots and ratings. Titles with linked Steam pages offer access to publisher-listed PC requirements. PC performance forecasts still use FPSHQ. See [IGDB documentation and commercial partnership terms](https://api-docs.igdb.com/).

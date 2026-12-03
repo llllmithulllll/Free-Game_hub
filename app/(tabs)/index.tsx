@@ -8,23 +8,17 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import Head from "expo-router/head";
 import { useRouter } from "expo-router";
 import { isSexualContentGame, shouldFilterSexualContent } from "@/lib/content-filter";
-import { removePlatformSuffix } from "@/lib/game-catalog";
+import { browseCatalog, searchCatalog, removePlatformSuffix } from "@/lib/game-catalog";
 import { randomizeGames, type DiscoveryState, updateDiscoverySignals } from "@/lib/recommendations";
-import { HttpJsonError, requestJson } from "@/lib/http-json";
+
 import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
 
 import {
-  collection,
   doc,
-  getDocs,
   getDoc,
-  limit,
   onSnapshot,
-  query,
   serverTimestamp,
   setDoc,
-  where,
-  writeBatch,
 } from "firebase/firestore";
 
 import React, {
@@ -50,7 +44,7 @@ import {
 // CONSTANTS
 // ============================================================
 
-const CACHE_KEY = "@cached_games_list";
+const CACHE_KEY = "@igdb_games_v1";
 const DISCOVERY_KEY = "@game_discovery_state_v1";
 
 const GENRES = [
@@ -129,7 +123,7 @@ export default function Home() {
   const [allGames, setAllGames] = useState<any[]>([]);
   const allGamesRef = useRef<any[]>([]);
 
-  // RAWG + Firestore search results are stored separately.
+  // IGDB + Firestore search results are stored separately.
   // Filters can then operate on these results instantly.
   const [searchResults, setSearchResults] = useState<any[]>([]);
 
@@ -268,130 +262,10 @@ export default function Home() {
   };
 
   // ==========================================================
-  // FORMAT RAWG GAME
-  // ==========================================================
-
-  const formatRawgGame = (game: any) => {
-    const genres =
-      game.genres?.map(
-        (genre: any) => genre.name
-      ) || [];
-
-    const tags =
-      game.tags?.map(
-        (tag: any) => tag.name
-      ) || [];
-
-    const platforms =
-      game.platforms?.map(
-        (item: any) => item.platform.name
-      ) || [];
-
-    return {
-      id: game.id.toString(),
-
-      title: game.name,
-
-      // Keep old genre property for compatibility
-      genre:
-        genres[0] ||
-        "Game",
-
-      genres,
-
-      tags,
-
-      esrbRating: game.esrb_rating || null,
-
-      platforms,
-
-      thumbnail:
-        game.background_image ||
-        "https://via.placeholder.com/150",
-    };
-  };
-
-  // ==========================================================
-  // SAVE FIRESTORE CACHE
-  // ==========================================================
-
-  const saveToGlobalCache = async (
-    games: any[]
-  ) => {
-    if (!auth.currentUser) {
-      console.log(
-        "Skipping global cache write — no authenticated user"
-      );
-
-      return;
-    }
-
-    if (!games || games.length === 0) {
-      return;
-    }
-
-    try {
-      const batch =
-        writeBatch(db);
-
-      games.forEach(
-        (game) => {
-          const ref = doc(
-            db,
-            "global_games",
-            game.id.toString()
-          );
-
-          batch.set(
-            ref,
-
-            {
-              id:
-                game.id.toString(),
-
-              title:
-                game.title,
-
-              searchName:
-                game.title.toLowerCase(),
-
-              thumbnail:
-                game.thumbnail,
-
-              genre:
-                game.genre,
-
-              genres:
-                game.genres || [],
-
-              tags:
-                game.tags || [],
-
-              platforms:
-                game.platforms || [],
-
-              lastUpdated:
-                serverTimestamp(),
-            }
-          );
-        }
-      );
-
-      await batch.commit();
-    } catch (error: any) {
-      console.error(
-        "Firestore Cache Error:",
-        error?.code,
-        error?.message || error
-      );
-    }
-  };
-
-  // ==========================================================
   // FILTER GAMES LOCALLY
   //
   // This is FAST because there is:
-  // - NO RAWG request
+  // - NO IGDB request
   // - NO Firestore request
   //
   // It simply filters an existing array.
@@ -463,45 +337,7 @@ export default function Home() {
     if (initial) setCatalogError(null);
 
     try {
-      const apiKey =
-        process.env.EXPO_PUBLIC_RAWG_API_KEY;
-
-      if (!apiKey) {
-        if (initial) setCatalogError("Game catalog needs EXPO_PUBLIC_RAWG_API_KEY in your local .env file.");
-        console.error(
-          "RAWG API key missing"
-        );
-
-        return;
-      }
-
-      let data: any = null;
-      let lastRequestError: unknown;
-      for (let attempt = 0; attempt < 2; attempt += 1) {
-        try {
-          data = await requestJson<any>(
-            `https://api.rawg.io/api/games?key=${apiKey}&page=${pageNum}&page_size=24&ordering=-rating`,
-            15000,
-          );
-          break;
-        } catch (error) {
-          lastRequestError = error;
-          const status = error instanceof HttpJsonError ? error.status : undefined;
-          if (status === undefined || status < 500 || attempt === 1) throw error;
-          await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
-        }
-      }
-
-      if (data === null) throw lastRequestError instanceof Error ? lastRequestError : new Error("RAWG request failed.");
-      if (initial) setCatalogError(null);
-
-      const formatted =
-        (
-          data.results || []
-        ).map(
-          formatRawgGame
-        );
-
+      const formatted = await browseCatalog(pageNum);
       const combined =
         initial
           ? formatted
@@ -510,7 +346,7 @@ export default function Home() {
               ...formatted,
             ];
 
-      // Remove duplicates by RAWG ID
+      // Remove duplicates by IGDB ID
 
       const uniqueGames =
         Array.from(
@@ -571,14 +407,8 @@ export default function Home() {
         )
       );
 
-      // Fire-and-forget Firestore caching.
-      // Don't make Home wait for this.
-
-      saveToGlobalCache(
-        formatted
-      );
     } catch (error) {
-      if (initial) setCatalogError(error instanceof Error ? error.message : "Could not load the game catalog. Check your connection and RAWG API settings.");
+      if (initial) setCatalogError(error instanceof Error ? error.message : "Could not load the game catalog. Check your connection and IGDB API settings.");
       // Keep cached games and the inline catalog message; avoid a second
       // native LogBox error while another screen is in use.
     } finally {
@@ -682,7 +512,7 @@ export default function Home() {
   };
 
   // ==========================================================
-  // SEARCH FIRESTORE + RAWG
+  // SEARCH FIRESTORE + IGDB
   //
   // IMPORTANT:
   //
@@ -707,118 +537,9 @@ export default function Home() {
           .toLowerCase();
 
       // ======================================================
-      // FIRESTORE SEARCH
-      // ======================================================
-
-      let firestoreGames:
-        any[] = [];
-
-      try {
-        const q = query(
-          collection(
-            db,
-            "global_games"
-          ),
-
-          where(
-            "searchName",
-            ">=",
-            normalized
-          ),
-
-          where(
-            "searchName",
-            "<=",
-            normalized +
-              "\uf8ff"
-          ),
-
-          limit(40)
-        );
-
-        const snapshot =
-          await getDocs(q);
-
-        firestoreGames =
-          snapshot.docs.map(
-            (document) =>
-              document.data()
-          );
-      } catch (error) {
-        console.error(
-          "Firestore Search Error:",
-          error
-        );
-      }
-
-      // ======================================================
-      // RAWG SEARCH
-      // ======================================================
-
-      let rawgGames:
-        any[] = [];
-
-      const apiKey =
-        process.env.EXPO_PUBLIC_RAWG_API_KEY;
-
-      if (apiKey) {
-        try {
-          const data = await requestJson<any>(
-            `https://api.rawg.io/api/games?key=${apiKey}&search=${encodeURIComponent(catalogSearchText)}&page_size=40`,
-            15000,
-          );
-
-          rawgGames =
-            (
-              data.results || []
-            ).map(
-              formatRawgGame
-            );
-        } catch (error) {
-          console.error(
-            "RAWG Search Error:",
-            error
-          );
-        }
-      }
-
-      // ======================================================
-      // IGNORE OLD SEARCH REQUEST
-      // ======================================================
-
-      if (
-        requestId !==
-        searchRequestId.current
-      ) {
-        return;
-      }
-
-      // ======================================================
-      // MERGE
-      // ======================================================
-
-      const merged = [
-        ...firestoreGames,
-        ...rawgGames,
-      ];
-
-      // ======================================================
-      // REMOVE DUPLICATES
-      // ======================================================
-
-      const unique =
-        Array.from(
-          new Map(
-            merged.map(
-              (game) => [
-                game.id.toString(),
-                game,
-              ]
-            )
-          ).values()
-        );
-
-      // ======================================================
+      const unique = await searchCatalog(catalogSearchText);
+      if (requestId !== searchRequestId.current) return;
+      setCatalogError(null);
       // SORT SEARCH RESULTS
       // ======================================================
 
@@ -917,21 +638,12 @@ export default function Home() {
         filtered
       );
 
-      // Cache RAWG results without
-      // blocking visible search results.
-
-      if (
-        rawgGames.length > 0
-      ) {
-        saveToGlobalCache(
-          rawgGames
-        );
-      }
     } catch (error) {
-      console.error(
-        "Search Error:",
-        error
-      );
+      if (requestId === searchRequestId.current) {
+        setSearchResults([]);
+        setFilteredGames([]);
+        setCatalogError(error instanceof Error ? error.message : "Game search failed.");
+      }
     } finally {
       if (
         requestId ===
@@ -982,7 +694,7 @@ export default function Home() {
   //
   // FAST:
   //
-  // NO RAWG request
+  // NO IGDB request
   // NO Firestore request
   //
   // Only filters arrays already in memory.
@@ -1070,7 +782,7 @@ export default function Home() {
     if (loading || search.trim()) return;
     setRefreshing(true);
     hasRecordedDiscovery.current = false;
-    // RAWG's paginated catalog is stable; pulling to refresh rotates to a
+    // IGDB's paginated catalog is stable; pulling to refresh rotates to a
     // different page, then the preference ranker shuffles that fresh batch.
     let nextPage = Math.floor(Math.random() * 50) + 1;
     if (nextPage === page) nextPage = (nextPage % 50) + 1;
