@@ -1,5 +1,4 @@
 import { ageFromDateOfBirth, dateOfBirthFromStorage } from "@/lib/content-filter";
-import { markProfileSetupSkipped } from "@/lib/auth-routing";
 import GamePalLoader from "@/components/GamePalLoader";
 import ProfileAvatar from "@/components/ProfileAvatar";
 import { deleteProfileAvatar, uploadProfileAvatar } from "@/lib/profile-avatars";
@@ -184,7 +183,6 @@ export default function EditProfile() {
         sexualContentFilter: true,
         updatedAt: serverTimestamp(),
       }, { merge: true });
-      await markProfileSetupSkipped(user.uid);
       router.replace("/(tabs)");
     } catch (error) {
       console.error("Could not skip profile setup:", error);

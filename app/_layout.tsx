@@ -1,7 +1,6 @@
 import { auth, db } from "@/lib/firebase";
 import { ThemeProvider, useAppTheme } from "@/lib/theme";
 import GamePalLoader from "../components/GamePalLoader";
-import { hasSkippedProfileSetup } from "@/lib/auth-routing";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as Notifications from "expo-notifications";
@@ -130,18 +129,12 @@ function RootNavigator() {
       }
 
       // Google accounts may be created without an in-app username or date of
-      // birth. Collect those before preferences so every account has the data
-      // used by friend search and age-aware content filtering.
+      // birth. Offer profile setup first, while allowing a saved safe-default
+      // preference document to record that the user chose to skip it.
       try {
         const profileSnap = await withTimeout(getDoc(doc(db, "users", user.uid)));
         if (!active) return;
         const profile = profileSnap.exists() ? profileSnap.data() : {};
-        if ((!profile.username || !profile.dateOfBirth) && root !== "edit-profile" && !(await hasSkippedProfileSetup(user.uid))) {
-          router.replace({ pathname: "/edit-profile", params: { completeProfile: "1" } });
-          lastCheckedUid.current = user.uid;
-          return;
-        }
-
         const prefRef = doc(db, "users", user.uid, "preferences", "data");
         let prefSnap;
         try {
@@ -161,9 +154,14 @@ function RootNavigator() {
         if (!active) return;
         lastCheckedUid.current = user.uid;
 
+        if ((!profile.username || !profile.dateOfBirth) && !prefSnap.exists() && root !== "edit-profile") {
+          router.replace({ pathname: "/edit-profile", params: { completeProfile: "1" } });
+          return;
+        }
+
         if (!prefSnap.exists()) {
           // If no prefs, force them to the preferences screen
-          if (root !== "preferences") {
+          if (root !== "preferences" && root !== "edit-profile") {
             router.replace("/preferences");
           }
         } else {
