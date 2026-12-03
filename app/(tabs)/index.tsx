@@ -71,6 +71,8 @@ const TAGS = [
   "Survival",
 ];
 
+const GAME_TYPES = ["Games", "DLC & expansions"];
+
 const PLATFORMS = [
   "PC",
   "PlayStation 5",
@@ -131,6 +133,7 @@ export default function Home() {
 
   const [loading, setLoading] = useState(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [hasMoreGames, setHasMoreGames] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const [page, setPage] = useState(1);
@@ -148,6 +151,7 @@ export default function Home() {
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
 
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
+  const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
   const [, setContentFilterRevision] = useState(0);
   const preferredCategoriesRef = useRef<string[]>([]);
   const filterSexualContentRef = useRef(true);
@@ -283,6 +287,9 @@ export default function Home() {
         const gameGenres = getGameGenres(game).map((name) => name.toLowerCase());
         const gameTags = getNameList(game.tags).map((name) => name.toLowerCase());
         const gamePlatforms = getNameList(game.platforms).map((name) => name.toLowerCase());
+        const isDlc = /^(DLC Addon|Expansion|Standalone Expansion)$/i.test(game.gameType || "");
+        const matchesType = selectedTypes.length === 0 || selectedTypes.some(type =>
+          type === "DLC & expansions" ? isDlc : !isDlc);
 
         // Selected genres use AND matching.
         //
@@ -319,7 +326,8 @@ export default function Home() {
         return (
           matchesGenres &&
           matchesTags &&
-          matchesPlatforms
+          matchesPlatforms &&
+          matchesType
         );
       }
     );
@@ -338,6 +346,8 @@ export default function Home() {
 
     try {
       const formatted = await browseCatalog(pageNum);
+      setHasMoreGames(formatted.length === 24);
+      setCatalogError(null);
       const combined =
         initial
           ? formatted
@@ -408,7 +418,8 @@ export default function Home() {
       );
 
     } catch (error) {
-      if (initial) setCatalogError(error instanceof Error ? error.message : "Could not load the game catalog. Check your connection and IGDB API settings.");
+      setCatalogError(error instanceof Error ? error.message : "Could not load the game catalog. Check your connection and IGDB API settings.");
+      setHasMoreGames(false);
       // Keep cached games and the inline catalog message; avoid a second
       // native LogBox error while another screen is in use.
     } finally {
@@ -737,6 +748,7 @@ export default function Home() {
     setSelectedTags([]);
 
     setSelectedPlatforms([]);
+    setSelectedTypes([]);
 
     // Immediately show unfiltered source
 
@@ -763,6 +775,8 @@ export default function Home() {
     () => {
       if (
         !loading &&
+        hasMoreGames &&
+        allGames.length > 0 &&
         search.trim() === ""
       ) {
         const nextPage =
@@ -906,6 +920,7 @@ export default function Home() {
         >
           {item.title}
         </Text>
+        {item.platforms?.length > 0 && <Text style={{ color: themeColors.muted, fontSize: 11, marginTop: 3 }} numberOfLines={1}>{getNameList(item.platforms).slice(0, 3).join(" · ")}</Text>}
 
         <View
           style={
@@ -1037,7 +1052,8 @@ export default function Home() {
   const activeFilterCount =
     selectedGenres.length +
     selectedTags.length +
-    selectedPlatforms.length;
+    selectedPlatforms.length +
+    selectedTypes.length;
 
   const isStorefront = isWeb && !search.trim() && activeFilterCount === 0;
   const storefrontGames = filteredGames.length > 1 ? filteredGames.slice(1) : filteredGames;
@@ -1061,6 +1077,7 @@ export default function Home() {
     setSelectedGenres([genre]);
     setSelectedTags([]);
     setSelectedPlatforms([]);
+    setSelectedTypes([]);
     setFilteredGames(filterGames(allGames, [genre], [], []));
   };
 
@@ -1204,6 +1221,8 @@ export default function Home() {
             {activeFilterCount > 0 && <View style={styles.filterBadge}><Text style={styles.filterBadgeText}>{activeFilterCount}</Text></View>}
           </View>
           <ScrollView showsVerticalScrollIndicator={false}>
+            <Text style={styles.sectionTitle}>Type</Text>
+            <View style={styles.chipContainer}>{GAME_TYPES.map(type => renderChip(type, selectedTypes, setSelectedTypes))}</View>
             <Text style={styles.sectionTitle}>Genres</Text>
             <View style={styles.chipContainer}>{GENRES.map((genre) => renderChip(genre, selectedGenres, setSelectedGenres))}</View>
             <Text style={styles.sectionTitle}>Tags</Text>
@@ -1316,7 +1335,7 @@ export default function Home() {
                   styles.emptyText
                 }
               >
-                No games match these filters.
+                {catalogError || "No games match these filters."}
               </Text>
             </View>
           ) : null
@@ -1433,6 +1452,9 @@ export default function Home() {
                     )
                 )}
               </View>
+
+              <Text style={styles.sectionTitle}>Type</Text>
+              <View style={styles.chipContainer}>{GAME_TYPES.map(type => renderChip(type, selectedTypes, setSelectedTypes))}</View>
 
               {/* TAGS */}
 

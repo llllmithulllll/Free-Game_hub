@@ -1,4 +1,5 @@
 import { catalogDetails } from "@/lib/game-catalog";
+import { getGameDeals, type GameDeal } from "@/lib/game-deals";
 import { auth, db } from "@/lib/firebase";
 import { createThemedStyles, themeColors, useAppTheme } from "@/lib/theme";
 import { isSexualContentGame, shouldFilterSexualContent } from "@/lib/content-filter";
@@ -41,6 +42,8 @@ export default function Details() {
   const [error, setError] = useState("");
   const [game, setGame] = useState<any>(null);
   const [screenshots, setScreenshots] = useState<any[]>([]);
+  const [deals, setDeals] = useState<GameDeal[]>([]);
+  const [dealsLoading, setDealsLoading] = useState(false);
   const [reviews, setReviews] = useState<any[]>([]);
   const [userReview, setUserReview] = useState("");
   const [loading, setLoading] = useState(true);
@@ -58,6 +61,18 @@ export default function Details() {
       return () => { active = false; unsub(); };
     }
   }, [id, libraryId]);
+
+  useEffect(() => {
+    if (!game?.title) return;
+    let active = true;
+    const steamAppID = /store\.steampowered\.com\/app\/(\d+)/.exec(game.steamUrl || "")?.[1];
+    setDealsLoading(true);
+    getGameDeals({ title: game.title, steamAppID })
+      .then(result => { if (active) setDeals(result); })
+      .catch(() => { if (active) setDeals([]); })
+      .finally(() => { if (active) setDealsLoading(false); });
+    return () => { active = false; };
+  }, [game?.id]);
 
   async function fetchDetails(isActive: () => boolean) {
     try {
@@ -173,6 +188,17 @@ export default function Details() {
           </Pressable>
         </View>
 
+        <Text style={styles.sectionTitle}>Game information</Text>
+        <View style={[styles.infoPanel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          {game.platforms.length > 0 && <Text style={[styles.infoText, { color: colors.text }]}><Text style={{ fontWeight: "700" }}>Platforms  </Text>{game.platforms.join(" · ")}</Text>}
+          {game.releaseDate && <Text style={[styles.infoText, { color: colors.text }]}><Text style={{ fontWeight: "700" }}>First released  </Text>{game.releaseDate}</Text>}
+          {game.gameType && <Text style={[styles.infoText, { color: colors.text }]}><Text style={{ fontWeight: "700" }}>Type  </Text>{game.gameType}</Text>}
+          {game.modes.length > 0 && <Text style={[styles.infoText, { color: colors.text }]}><Text style={{ fontWeight: "700" }}>Modes  </Text>{game.modes.join(" · ")}</Text>}
+          {game.perspectives.length > 0 && <Text style={[styles.infoText, { color: colors.text }]}><Text style={{ fontWeight: "700" }}>Perspective  </Text>{game.perspectives.join(" · ")}</Text>}
+          {game.developers.length > 0 && <Text style={[styles.infoText, { color: colors.text }]}><Text style={{ fontWeight: "700" }}>Developer  </Text>{game.developers.join(" · ")}</Text>}
+          {game.publishers.length > 0 && <Text style={[styles.infoText, { color: colors.text }]}><Text style={{ fontWeight: "700" }}>Publisher  </Text>{game.publishers.join(" · ")}</Text>}
+        </View>
+
         <Text style={styles.sectionTitle}>Library Status</Text>
         <View style={styles.statusRow}>
           {["To Play", "Playing", "Completed"].map((s) => (
@@ -194,6 +220,14 @@ export default function Details() {
         {typeof game.rating === "number" && <Text style={styles.meta}>IGDB player rating · {Math.round(game.rating)}/100</Text>}
         <Text style={styles.sectionTitle}>About</Text>
         <Text style={styles.desc}>{game.description}</Text>
+
+        <Text style={styles.sectionTitle}>Current PC deals</Text>
+        {dealsLoading ? <Text style={[styles.infoText, { color: colors.muted }]}>Checking current offers…</Text>
+          : deals.length ? deals.map(deal => <Pressable key={deal.url} onPress={() => Linking.openURL(deal.url)} style={[styles.dealRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Text style={[styles.infoText, { color: colors.text, flex: 1 }]}>{deal.store} · {deal.savings}% off</Text>
+            <Text style={[styles.infoText, { color: colors.accentText }]}>{deal.currency} {deal.price.toFixed(2)}</Text>
+          </Pressable>) : <Text style={[styles.infoText, { color: colors.muted }]}>No matching PC discounts right now.</Text>}
+        <Text style={[styles.infoText, { color: colors.muted, fontSize: 11 }]}>Prices are in USD and may vary by region. Deals provided by CheapShark.</Text>
 
         {game.steamUrl && <Pressable onPress={() => Linking.openURL(game.steamUrl)}><Text style={styles.backText}>PC requirements on Steam ↗</Text></Pressable>}
         <Pressable onPress={() => Linking.openURL(game.website)}><Text style={styles.backText}>View on IGDB ↗</Text></Pressable>
@@ -243,6 +277,9 @@ const styles = createThemedStyles({
   headerRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 20 },
   title: { color: "#fff", fontSize: 24, fontWeight: "bold" },
   meta: { color: "#f5c518", fontSize: 13, marginTop: 4 },
+  infoPanel: { borderWidth: 1, borderRadius: 12, padding: 14, gap: 8 },
+  infoText: { fontSize: 13, lineHeight: 19 },
+  dealRow: { borderWidth: 1, borderRadius: 12, padding: 14, flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 8 },
   shareButton: { backgroundColor: "#1e1e1e", padding: 12, borderRadius: 50 },
   statusRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
   statusTab: { flex: 1, padding: 10, backgroundColor: '#1e1e1e', borderRadius: 8, borderWidth: 1, borderColor: '#333' },

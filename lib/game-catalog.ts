@@ -1,12 +1,15 @@
-import { requestJson } from "./http-json";
+import { HttpJsonError, requestJson } from "./http-json";
 
-const endpoint = (process.env.EXPO_PUBLIC_CATALOG_API_URL ||
-  "https://gamepal-gif-search.thakurmithlesh988.workers.dev").replace(/\/$/, "") + "/catalog";
+export const gameServiceBaseUrl = (process.env.EXPO_PUBLIC_CATALOG_API_URL ||
+  "https://gamepal-gif-search.thakurmithlesh988.workers.dev").replace(/\/$/, "");
+const endpoint = gameServiceBaseUrl + "/catalog";
 
 type Named = { name: string };
 type Game = {
   id: number; name: string; url: string; cover?: { image_id: string }; genres?: Named[];
   themes?: Named[]; game_modes?: Named[]; platforms?: Named[]; alternative_names?: Named[];
+  player_perspectives?: Named[]; first_release_date?: number; game_type?: { type: string };
+  involved_companies?: { company?: Named; developer?: boolean; publisher?: boolean }[];
   age_ratings?: { rating_category?: { rating: string }; rating_content_descriptions?: { description: string }[] }[];
   screenshots?: { image_id: string }[]; websites?: { url: string }[]; summary?: string; rating?: number;
 };
@@ -20,16 +23,30 @@ const names = (items: Named[] = []) => items.map(item => labels[item.name] || it
 const image = (id: string, size: string) => `https://images.igdb.com/igdb/image/upload/t_${size}/${id}.jpg`;
 
 async function games(params: Record<string,string>) {
-  const rows = await requestJson<Game[]>(endpoint + "?" + new URLSearchParams(params), 15000);
+  let rows: Game[];
+  try {
+    rows = await requestJson<Game[]>(endpoint + "?" + new URLSearchParams(params), 15000);
+  } catch (error) {
+    if (error instanceof HttpJsonError && [502, 503].includes(error.status || 0)) {
+      throw new Error("Game catalog is unavailable. Check the IGDB Worker setup.");
+    }
+    throw error;
+  }
   if (!Array.isArray(rows)) throw new Error("Invalid IGDB response");
   return rows.map(g => {
     const genres = names(g.genres);
+    const modes = names(g.game_modes);
+    const developers = (g.involved_companies || []).filter(item => item.developer && item.company?.name).map(item => item.company!.name);
+    const publishers = (g.involved_companies || []).filter(item => item.publisher && item.company?.name).map(item => item.company!.name);
     const tags = [...names(g.themes), ...names(g.game_modes), ...(g.age_ratings || []).flatMap(r =>
       [r.rating_category?.rating || "", ...(r.rating_content_descriptions || []).map(d => d.description)])];
     if (tags.includes("Action") && !genres.includes("Action")) genres.push("Action");
     return {
       id: "igdb-" + g.id, title:g.name, genres, genre:genres[0] || "Game", tags,
-      platforms:names(g.platforms), thumbnail:g.cover ? image(g.cover.image_id,"cover_big") : "",
+      platforms:names(g.platforms), modes, perspectives:names(g.player_perspectives),
+      developers, publishers, gameType:g.game_type?.type || "Game",
+      releaseDate:typeof g.first_release_date === "number" ? new Date(g.first_release_date * 1000).toISOString().slice(0, 10) : null,
+      thumbnail:g.cover ? image(g.cover.image_id,"cover_big") : "",
       website:g.url, steamUrl:g.websites?.find(site => /^https:\/\/store\.steampowered\.com\/app\/\d+(?:\/|$)/i.test(site.url))?.url, description:g.summary || "", rating:g.rating,
       screenshots:(g.screenshots || []).map(s => ({image:image(s.image_id,"screenshot_big")})),
       aliases:names(g.alternative_names),

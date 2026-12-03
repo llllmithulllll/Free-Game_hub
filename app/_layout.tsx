@@ -60,7 +60,7 @@ function RootNavigator() {
   }, [router]);
   const isPublicWebRoute =
     Platform.OS === "web" &&
-    ((root === "(tabs)" && (!route || ["index", "free_now"].includes(route))) ||
+    ((root === "(tabs)" && (!route || ["index", "free_now", "deals"].includes(route))) ||
       root === "details");
 
   // Public discovery routes render during web static generation. Private

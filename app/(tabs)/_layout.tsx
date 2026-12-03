@@ -80,6 +80,14 @@ export default function TabLayout() {
         }}
       />
       <SwipeTabs.Screen
+        name="deals"
+        options={{
+          title: "Deals",
+          tabBarLabel: "Deals",
+          tabBarIcon: ({ color, focused }: { color: string; focused: boolean }) => <ActiveTabIcon focused={focused}><Ionicons name="pricetag" size={20} color={color} /></ActiveTabIcon>,
+        }}
+      />
+      <SwipeTabs.Screen
         name="friends"
         options={{
           title: "Friends",

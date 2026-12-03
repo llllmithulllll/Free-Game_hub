@@ -6,6 +6,7 @@ workers_dev = true
 [vars]
 ALLOWED_ORIGINS = "http://localhost:8081,http://127.0.0.1:8081"
 
-[[r2_buckets]]
-binding = "AVATARS"
-bucket_name = "gamepal-avatars"
+# Optional profile uploads require an R2 subscription. Catalog search works without it.
+# [[r2_buckets]]
+# binding = "AVATARS"
+# bucket_name = "gamepal-avatars"
