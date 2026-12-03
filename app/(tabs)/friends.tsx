@@ -34,7 +34,7 @@ type FriendEntry = { uid: string; displayName: string; username: string; avatarU
 type SearchEntry = { uid: string; displayName: string; username: string; usernameLower: string; avatarUrl?: string };
 
 export default function Friends() {
-  useAppTheme();
+  const { colors } = useAppTheme();
   const showAlert = useThemedAlert();
   const router = useRouter();
   const [search, setSearch] = useState("");
@@ -240,18 +240,18 @@ export default function Friends() {
   );
 
   return (
-    <ScrollView style={[styles.screen, Platform.OS === "web" && { width: "100%", maxWidth: 1040, alignSelf: "center" }]} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <ScrollView style={[styles.screen, Platform.OS === "web" && { width: "100%", maxWidth: 1040, alignSelf: "center" }]} contentContainerStyle={[styles.content, Platform.OS !== "web" && { paddingTop: 22, paddingHorizontal: 18 }]} keyboardShouldPersistTaps="handled">
       <GamingBackdrop />
       <View style={styles.titleRow}>
-        <Text style={styles.title}>Friends</Text>
+        <Text style={[styles.title, Platform.OS !== "web" && { fontWeight: "900", letterSpacing: -0.4 }]}>Friends</Text>
         <Pressable style={[styles.notificationButton, notificationSettings.friendRequests && styles.notificationButtonOn]} onPress={toggleFriendNotifications}>
           <Ionicons name={notificationSettings.friendRequests ? "notifications" : "notifications-outline"} size={18} color={notificationSettings.friendRequests ? themeColors.onAccent : themeColors.accentText} />
           <Text style={[styles.notificationText, notificationSettings.friendRequests && styles.notificationTextOn]}>{notificationSettings.friendRequests ? "Alerts on" : "Alerts off"}</Text>
         </Pressable>
       </View>
-      <Text style={styles.subtitle}>Find players by username. Existing accounts appear after they open Friends in the updated app once. Only accepted friends can see game libraries and contact links.</Text>
+      <Text style={[styles.subtitle, Platform.OS !== "web" && { color: colors.textSecondary, lineHeight: 19 }]}>Find players by username. Accepted friends can see your library and contact links.</Text>
       {myUsername ? <Text style={styles.myUsername}>Your username: <Text style={{ color: themeColors.text, fontWeight: "700" }}>@{myUsername}</Text></Text> : null}
-      <View style={styles.searchBox}>
+      <View style={[styles.searchBox, Platform.OS !== "web" && { borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, height: 54 }]}>
         <Ionicons name="search" size={20} color={themeColors.muted} />
         <TextInput value={search} onChangeText={setSearch} placeholder="Search usernames" placeholderTextColor={themeColors.muted} autoCapitalize="none" style={styles.searchInput} />
         {searching && <ActivityIndicator color={themeColors.accentText} size="small" />}

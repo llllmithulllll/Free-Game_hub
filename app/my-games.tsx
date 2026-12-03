@@ -29,7 +29,7 @@ function isClaimedDlc(game: GameEntry): boolean {
 }
 
 export default function MyGames() {
-  useAppTheme();
+  const { colors } = useAppTheme();
   const showAlert = useThemedAlert();
   const router = useRouter();
   const [games, setGames] = useState<GameEntry[]>([]);
@@ -165,9 +165,9 @@ export default function MyGames() {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.filters}
         renderItem={({ item }) => (
-          <Pressable onPress={() => setFilter(item)} style={[styles.filterChip, filter === item && styles.filterChipActive]}>
-            <Text style={[styles.filterText, filter === item && styles.filterTextActive]}>{item}</Text>
-            <Text style={[styles.filterCount, filter === item && styles.filterTextActive]}>
+          <Pressable onPress={() => setFilter(item)} style={[styles.filterChip, filter === item && styles.filterChipActive, Platform.OS !== "web" && { borderRadius: 14, backgroundColor: filter === item ? colors.accentSurface : colors.surface, borderColor: filter === item ? colors.accentBorder : colors.border }]}>
+            <Text style={[styles.filterText, filter === item && styles.filterTextActive, Platform.OS !== "web" && { color: filter === item ? colors.accentText : colors.textSecondary }]}>{item}</Text>
+            <Text style={[styles.filterCount, filter === item && styles.filterTextActive, Platform.OS !== "web" && { color: filter === item ? colors.accentText : colors.muted }]}>
               {gameCountForFilter(item)}
             </Text>
           </Pressable>
@@ -207,7 +207,7 @@ export default function MyGames() {
           )}
           renderItem={({ item, index }) => (
             <Animated.View style={styles.cardContainer} entering={FadeInUp.delay(Math.min(index, 6) * 28).duration(220).reduceMotion(ReduceMotion.System)}>
-              <View style={styles.gameCard}>
+              <View style={[styles.gameCard, Platform.OS !== "web" && { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 20, padding: 13 }]}>
                 <Pressable
                   style={styles.gameInfo}
                   onPress={() => void openGameDetails(item)}

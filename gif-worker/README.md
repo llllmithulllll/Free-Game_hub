@@ -1,5 +1,18 @@
 # GamePal Avatar Upload Worker
 
+The same Worker also serves the IGDB catalog and its daily visits-based trending feed at `/catalog`, without R2. Optional India regional PC deals are served at `/deals-india` after an IsThereAnyDeal API key is configured.
+
+## Optional India PC deals
+
+Create a regular account and register an app at [IsThereAnyDeal My Apps](https://isthereanydeal.com/apps/). Its API supports `country=IN`; the key must remain on the Worker and must never go in Expo `.env` or an APK. From this folder run:
+
+```powershell
+wrangler secret put ITAD_API_KEY
+wrangler deploy
+```
+
+Paste the key only into Wrangler's private prompt. Until configured, `/deals-india` returns 503 and the mobile app labels its fallback CheapShark prices as international USD. Mobile deal search and the game detail offers currently remain international. The Worker caches India pages for five minutes and forwards the provider's deal URLs without replacing affiliate links. Attribution appears in the Deals screen.
+
 This Worker accepts optional user-selected profile photos and animated GIF files. It verifies Firebase ID tokens before storing uploads in a private Cloudflare R2 bucket, then serves avatar files publicly by their random URL so signed-in friends can see them. Tenor search and its API key are no longer used.
 
 ## Configure Cloudflare R2

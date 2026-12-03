@@ -1,6 +1,17 @@
 # Change Log
 
-This document summarizes the accumulated source changes on `codex/gif-avatars-worker-icons` relative to the previous `checkpoint/before-visual-redesign` baseline. It excludes `.env` values. The owner previously deployed the Tenor Worker; the current source replaces it with optional user uploads and must be redeployed with an R2 bucket.
+## 2026-12-04 · Mobile redesign and discovery
+
+- Translated the supplied console-grade reference into native mobile layouts: search-first Home, compact platform shelves, featured artwork, floating navigation dock, rounded giveaway/deal/library cards, and updated friends/auth/onboarding styling. The desktop web layout is unchanged.
+- Removed the Home GamePal logo and “Discover games” heading on mobile.
+- Divided each home catalog batch into non-overlapping genre shelves. A game appears only once across shelves; **View all** still filters by the selected genre.
+- Added IGDB visits-based trending data in the Worker and a seven-second rotating mobile featured hero. Refresh rotates the hero and fetches a different catalog page for the shelves.
+- Reordered game details so the hero and screenshots come before library actions, description, and publisher metadata.
+- Added top-of-screen skip actions for first-time setup. Skipping writes empty preferences with sexual-content filtering enabled, then opens the app. The user can add a username and birth date later; unknown age stays filtered.
+- Added an optional India deals endpoint backed by IsThereAnyDeal and a Worker-held API key. Without the key, the mobile Deals screen clearly falls back to international USD offers.
+- Verified TypeScript and Worker JavaScript syntax. Deployed and checked the trending endpoint; it returned 75 games. India deals require the owner's API key before live verification.
+
+This document summarizes the project's accumulated changes through `codex/next-feature`. It excludes `.env` values. The Worker is deployed for IGDB catalog and trending; optional avatar uploads require R2, while India deals require an IsThereAnyDeal key.
 
 ## App, navigation, and web
 
@@ -13,7 +24,7 @@ This document summarizes the accumulated source changes on `codex/gif-avatars-wo
 
 - Added local game discovery caching, personalized genre ordering, fresh-game rotation, and pull-to-refresh behavior.
 - Added giveaway type/section handling for games, DLC/loot, and other offers; platform filters and local notifications; tightened narrow-card claim/share layouts.
-- Split claimed offers from claimed DLC in My Games and improved title matching so weak/ambiguous RAWG matches do not open an unrelated game.
+- Split claimed offers from claimed DLC in My Games and improved title matching so weak/ambiguous IGDB matches do not open an unrelated game.
 
 ## Accounts, profiles, and friends
 
@@ -53,5 +64,5 @@ This document summarizes the accumulated source changes on `codex/gif-avatars-wo
 ## Verification status
 
 - No end-to-end app build or test suite was run for this accumulated branch. The Google Credential Manager migration is source-configured but still needs the owner's local `google-services.json`, Android prebuild, release build, and device sign-in verification.
-- The source Worker now requires an R2 bucket binding and only a `FIREBASE_PROJECT_ID` secret. The old Tenor deployment must be replaced by deploying this source. Firebase rules still need to be published if that has not been done in Firebase Console.
+- The deployed Worker runs the IGDB catalog without R2. Optional avatar upload requires an R2 bucket binding and `FIREBASE_PROJECT_ID`; India deals require `ITAD_API_KEY`. Firebase rules still need to be published if that has not been done in Firebase Console.
 - The installed APK can retain the old launcher icon until rebuilt and reinstalled.

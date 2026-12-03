@@ -2,6 +2,8 @@
 
 **Purpose:** This is the product and interaction specification for redesigning the GamePal interface while preserving its existing behavior. Give this file to a UI designer or UI-generation tool together with the current source tree. The source code remains the authority for implementation details; this document describes the flows and contracts the new UI must retain.
 
+**Mobile implementation update (2026-12-04):** The supplied `gamepal_console_grade_tactile_gaming.tsx` is a visual reference, not a drop-in native component. The current branch applies its compact search-first store, artwork hero, horizontal shelves, floating dock, and rounded card language to Android/mobile screens while retaining real IGDB/GamerPower/Firebase flows. Web redesign is deferred. Home's mobile GamePal logo and “Discover games” heading were removed at the owner's request. Each home game appears in one shelf; View all still filters by genre.
+
 **App:** GamePal · Expo + React Native + Expo Router · Android and responsive web (iOS is configured)  
 **Current feature branch:** `codex/gif-avatars-worker-icons`  
 **Last updated:** 2026-11-20

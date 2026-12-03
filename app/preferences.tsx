@@ -3,7 +3,7 @@ import { createThemedStyles, themeColors, useAppTheme, useThemedAlert } from "@/
 import { useRouter } from "expo-router";
 import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
 
 const CATEGORIES = ["Action", "Shooter", "MMORPG", "Racing", "Sports", "Strategy"];
 
@@ -39,7 +39,7 @@ export default function Preferences() {
     );
   };
 
-  const handleSave = async () => {
+  const handleSave = async (categories = selectedCats, skipRest = false) => {
     const user = auth.currentUser;
     if (!user) {
       router.replace("/login");
@@ -49,12 +49,12 @@ export default function Preferences() {
       setSaving(true);
       // ✅ Saves to cloud database
       await setDoc(doc(db, "users", user.uid, "preferences", "data"), {
-        categories: selectedCats,
+        categories,
         sexualContentFilter: true,
         updatedAt: serverTimestamp(),
       }, { merge: true });
       
-      router.replace("/pc-compatibility?onboarding=1");
+      router.replace(skipRest ? "/(tabs)" : "/pc-compatibility?onboarding=1");
     } catch (error: any) {
       console.error("Preference save failed:", error);
       const message = error?.code === "permission-denied"
@@ -67,21 +67,26 @@ export default function Preferences() {
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>What do you like to play?</Text>
+    <View style={[styles.container, Platform.OS !== "web" && { justifyContent: "flex-start", paddingTop: 28 }]}>
+      {Platform.OS !== "web" && <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 35 }}>
+        <Text style={{ color: themeColors.accentText, fontSize: 12, fontWeight: "900", letterSpacing: 1 }}>GAMEPAL · SETUP</Text>
+        <Pressable onPress={() => void handleSave([], true)} disabled={saving} accessibilityRole="button" accessibilityLabel="Skip game preferences for now" style={{ padding: 9 }}><Text style={{ color: themeColors.textSecondary, fontWeight: "800" }}>Skip for now →</Text></Pressable>
+      </View>}
+      <Text style={[styles.title, Platform.OS !== "web" && { textAlign: "left", fontSize: 28, marginBottom: 8 }]}>What do you like to play?</Text>
+      {Platform.OS !== "web" && <Text style={{ color: themeColors.textSecondary, fontSize: 14, lineHeight: 20, marginBottom: 28 }}>Choose a few genres to shape your game feed. You can change these later.</Text>}
       <View style={styles.grid}>
         {CATEGORIES.map(cat => (
           <Pressable 
             key={cat} 
-            style={[styles.chip, selectedCats.includes(cat.toLowerCase()) && styles.activeChip]}
+            style={[styles.chip, selectedCats.includes(cat.toLowerCase()) && styles.activeChip, Platform.OS !== "web" && { borderRadius: 16, paddingHorizontal: 18, paddingVertical: 14, backgroundColor: selectedCats.includes(cat.toLowerCase()) ? themeColors.accentSurface : themeColors.surface, borderColor: selectedCats.includes(cat.toLowerCase()) ? themeColors.accentBorder : themeColors.border }]}
             onPress={() => toggleCat(cat)}
           >
-            <Text style={styles.chipText}>{cat}</Text>
+            <Text style={[styles.chipText, Platform.OS !== "web" && { color: selectedCats.includes(cat.toLowerCase()) ? themeColors.accentText : themeColors.text }]}>{cat}</Text>
           </Pressable>
         ))}
       </View>
-      <Pressable style={styles.btn} onPress={handleSave} disabled={saving}>
-        {saving ? <ActivityIndicator color={themeColors.onAccent} /> : <Text style={styles.btnText}>Save & Sync</Text>}
+      <Pressable style={[styles.btn, Platform.OS !== "web" && { backgroundColor: themeColors.accent, borderRadius: 16, marginTop: 34 }]} onPress={() => void handleSave()} disabled={saving}>
+        {saving ? <ActivityIndicator color={themeColors.onAccent} /> : <Text style={[styles.btnText, Platform.OS !== "web" && { color: themeColors.onAccent }]}>Continue</Text>}
       </Pressable>
     </View>
   );

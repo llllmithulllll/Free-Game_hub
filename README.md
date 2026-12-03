@@ -8,18 +8,20 @@ For a screen-by-screen navigation map and requirements for a safe visual redesig
 
 ## Features
 
-- Discover and search games from the IGDB catalog, with genre/platform filters, personalized ordering, featured artwork, and horizontal genre shelves on the web storefront.
+- Discover and search games from IGDB, with genre/platform filters, personalized ordering, and horizontal genre shelves on mobile and web. Mobile gives each title one home shelf and rotates the featured hero through IGDB's daily visit rankings.
 - Claimed-offer title lookup rejects weak or ambiguous IGDB matches rather than opening an unrelated game page.
 - Optional PC setup after game preferences, with a Profile settings entry to manage CPU/GPU/RAM, estimate FPS, and filter game search matches by FPS threshold.
 - Appearance is a settings submenu: switch Light/Dark/Auto, choose Classic, Xbox, PlayStation, Nintendo, Neon, or animated RGB colors, and see matching animated platform/game marks in the Home tab and app backgrounds.
 - Browse free game, DLC/loot, and other offers from GamerPower; claim offers to the personal library, open the giveaway, and share it.
 - Maintain a library of games marked Playing, To Play, Completed, or Claimed. Claimed DLC has its own library filter. Tapping a claimed offer searches IGDB by title and opens the catalog detail page.
-- Create an account with date of birth, choose onboarding preferences after login, and apply the age-aware sexual-content filter.
-- Sign in with email/password or Google. Email signup shows and enforces an 8-character minimum with at least one letter and one number. Google accounts complete the same username, date-of-birth, and game-preference onboarding.
+- Create an account with date of birth, choose onboarding preferences after login, or skip optional Google first-time setup with the sexual-content filter safely enabled until a birth date is added.
+- Sign in with email/password or Google. Email signup shows and enforces an 8-character minimum with at least one letter and one number. Google accounts can complete or skip profile and game-preference onboarding; skipped accounts can add birth date and username later.
 - Search players by username, send/accept friend requests, view accepted friends’ profiles and libraries, and open external Discord/Signal contact links.
 - Optionally upload a profile photo or animated GIF from the device/browser. Files are validated and uploaded through a Firebase-authenticated Cloudflare Worker to R2, then shown on profiles and friend/search lists. No external GIF search or Tenor API key is used.
 - Enable local notifications for friend requests and platform-filtered new giveaways. These checks currently run while the app is active.
 - Browse on mobile and desktop layouts. The web storefront includes subtle entry/hover/press animations and honors `prefers-reduced-motion`.
+- Mobile uses a floating tab dock, compact search-first Home, tactile cards, and a detail order of artwork, screenshots, library controls, description, and metadata. The desktop website retains its existing layout.
+- Browse mobile PC deals by Indian market when an optional IsThereAnyDeal Worker key is configured. Until then, deals are clearly labeled as international USD prices from CheapShark; mobile deal search still uses that international source.
 - Use the colored controller-only GamePal icon, without a wordmark, as the app mark; the selected navigation icon tilts slightly when its page is active.
 
 ## Stack and data sources
@@ -33,6 +35,7 @@ For a screen-by-screen navigation map and requirements for a safe visual redesig
 | User-uploaded avatars | Cloudflare Worker + R2 object storage |
 | Local preference/cache storage | AsyncStorage |
 | Game catalog and detail data | IGDB API |
+| Regional PC deals | IsThereAnyDeal API through Cloudflare Worker (optional); CheapShark USD fallback |
 | Free offers | GamerPower API |
 | PC FPS compatibility data | FPSHQ API |
 | Motion | React Native Reanimated and web CSS |
@@ -51,9 +54,10 @@ app/
   friend-profile.tsx           Accepted friend profile/library
   my-games.tsx                 Personal game library and status filters
   (tabs)/
-    _layout.tsx               Home/Giveaways/Friends/Profile navigation
+    _layout.tsx               Home/Giveaways/Deals/Friends/Profile navigation
     index.tsx                  Home catalog, search, filters, storefront shelves
     free_now.tsx               GamerPower giveaways, claim/share and alerts
+    deals.tsx                  PC deals with optional India regional feed
     friends.tsx                Public-profile search and friend relationships
     profile.tsx                User profile, settings, appearance control
 lib/
@@ -66,6 +70,8 @@ lib/
   social.ts                    Stable friendship document ID helper
 firestore.rules                Firestore security and data validation rules
 gif-worker/src/index.js        Avatar Worker; verifies Firebase ID tokens and uses R2
+gif-worker/src/catalog.js      IGDB catalog and daily trending visits endpoint
+gif-worker/src/india-deals.js  Optional India regional deals proxy
 firebase.json                 Maps Firestore deployment to firestore.rules
 ```
 

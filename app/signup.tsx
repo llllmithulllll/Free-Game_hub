@@ -9,10 +9,11 @@ import { getPasswordRequirements, isPasswordAcceptable } from "@/lib/password-po
 import GoogleSignInButton from "@/components/GoogleSignInButton";
 import { getSignedInDestination } from "@/lib/auth-routing";
 import React, { useState } from "react";
-import { ActivityIndicator, Image, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 
 export default function Signup() {
-  const { resolvedMode } = useAppTheme();
+  const { resolvedMode, colors } = useAppTheme();
+  const mobileInputStyle = Platform.OS !== "web" ? { borderRadius: 14, backgroundColor: colors.surfaceRaised, borderColor: colors.border } : undefined;
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
@@ -139,8 +140,8 @@ export default function Signup() {
         </View>
       </Modal>
 
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-      <View style={styles.authCard}>
+      <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, Platform.OS !== "web" && { paddingHorizontal: 16, paddingVertical: 28 }]} keyboardShouldPersistTaps="handled">
+      <View style={[styles.authCard, Platform.OS !== "web" && { padding: 22, borderRadius: 28, backgroundColor: colors.surface, borderColor: colors.border }]}>
       <Image
         source={resolvedMode === "dark"
           ? require("@/assets/gamepal/logo-pack/png/gamepal-logo-white-transparent-1024.png")
@@ -149,17 +150,17 @@ export default function Signup() {
         resizeMode="contain"
         style={styles.brandLogo}
       />
-      <Text style={styles.title}>Create Account</Text>
+      <Text style={[styles.title, Platform.OS !== "web" && { fontWeight: "900", letterSpacing: -0.5 }]}>Create Account</Text>
       <Text style={styles.subtitle}>Join the community and build your game library.</Text>
       
-      <TextInput placeholder="Full Name" value={name} onChangeText={setName} style={styles.input} placeholderTextColor={themeColors.muted} />
-      <TextInput placeholder="Username" value={username} onChangeText={setUsername} style={styles.input} placeholderTextColor={themeColors.muted} autoCapitalize="none" />
-      <TextInput placeholder="Email" value={email} onChangeText={setEmail} style={styles.input} placeholderTextColor={themeColors.muted} keyboardType="email-address" autoCapitalize="none" />
+      <TextInput placeholder="Full Name" value={name} onChangeText={setName} style={[styles.input, mobileInputStyle]} placeholderTextColor={themeColors.muted} />
+      <TextInput placeholder="Username" value={username} onChangeText={setUsername} style={[styles.input, mobileInputStyle]} placeholderTextColor={themeColors.muted} autoCapitalize="none" />
+      <TextInput placeholder="Email" value={email} onChangeText={setEmail} style={[styles.input, mobileInputStyle]} placeholderTextColor={themeColors.muted} keyboardType="email-address" autoCapitalize="none" />
       <TextInput
         placeholder="Date of birth (YYYY-MM-DD)"
         value={dateOfBirth}
         onChangeText={setDateOfBirth}
-        style={styles.input}
+        style={[styles.input, mobileInputStyle]}
         placeholderTextColor={themeColors.muted}
         keyboardType="numbers-and-punctuation"
         maxLength={10}
@@ -169,7 +170,7 @@ export default function Signup() {
         <Text style={styles.ageText}>Age: {ageFromDateOfBirth(dateOfBirth)}</Text>
       )}
 
-      <View style={styles.passwordContainer}>
+      <View style={[styles.passwordContainer, mobileInputStyle]}>
         <TextInput placeholder="Password" value={password} onChangeText={setPassword} style={styles.passwordInput} secureTextEntry={!showPassword} placeholderTextColor={themeColors.muted} />
         <Pressable onPress={() => setShowPassword(!showPassword)} style={styles.eyeIcon}>
           <Ionicons name={showPassword ? "eye-off" : "eye"} size={20} color={themeColors.muted} />
@@ -184,14 +185,14 @@ export default function Signup() {
         ))}
       </View>
 
-      <View style={styles.passwordContainer}>
+      <View style={[styles.passwordContainer, mobileInputStyle]}>
         <TextInput placeholder="Confirm Password" value={confirmPassword} onChangeText={setConfirmPassword} style={styles.passwordInput} secureTextEntry={!showPassword} placeholderTextColor={themeColors.muted} />
         <Pressable onPress={() => setShowPassword(!showPassword)} style={styles.eyeIcon}>
           <Ionicons name={showPassword ? "eye-off" : "eye"} size={20} color={themeColors.muted} />
         </Pressable>
       </View>
       
-      <Pressable style={styles.button} onPress={handleSignup} disabled={loading}>
+      <Pressable style={[styles.button, Platform.OS !== "web" && { borderRadius: 14, backgroundColor: colors.accent }]} onPress={handleSignup} disabled={loading}>
         {loading ? <ActivityIndicator color={themeColors.onAccent} /> : <Text style={styles.buttonText}>Sign Up</Text>}
       </Pressable>
 

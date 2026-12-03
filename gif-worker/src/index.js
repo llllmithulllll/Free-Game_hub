@@ -1,4 +1,5 @@
 import { catalog } from "./catalog.js";
+import { indiaDeals } from "./india-deals.js";
 const FIREBASE_JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 
@@ -115,6 +116,7 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
     if (request.method === "GET" && path === "/catalog") return catalog(url, env, ctx, json, origin);
+    if (request.method === "GET" && path === "/deals-india") return indiaDeals(url, env, ctx, json, origin);
     if (request.method === "GET" && path.startsWith("/avatar/")) {
       if (!env.AVATARS) return json({ error: "Avatar storage is not configured." }, 503, origin);
       const key = path.slice("/avatar/".length);

@@ -115,7 +115,7 @@ function getGiveawayAlertType(item: any) {
 
 /* ---------------- MAIN SCREEN ---------------- */
 export default function FreeNow() {
-  useAppTheme();
+  const { colors } = useAppTheme();
   const showAlert = useThemedAlert();
   const { width } = useWindowDimensions();
   const isWeb = Platform.OS === "web";
@@ -384,7 +384,11 @@ export default function FreeNow() {
   return (
     <View style={styles.container}>
       <GamingBackdrop />
-      <View style={[styles.topBar, isWeb && { width: "100%", maxWidth: 1160, alignSelf: "center", marginTop: width >= 768 ? 28 : 20, paddingHorizontal: width >= 768 ? 28 : 16 }]}>
+      {!isWeb && <View style={{ paddingHorizontal: 18, paddingTop: 18, paddingBottom: 2 }}>
+        <Text style={{ color: colors.text, fontSize: 27, fontWeight: "900", letterSpacing: -0.4 }}>Free to claim</Text>
+        <Text style={{ color: colors.textSecondary, fontSize: 13, marginTop: 3 }}>Find games and offers before they end.</Text>
+      </View>}
+      <View style={[styles.topBar, isWeb && { width: "100%", maxWidth: 1160, alignSelf: "center", marginTop: width >= 768 ? 28 : 20, paddingHorizontal: width >= 768 ? 28 : 16 }, !isWeb && { marginTop: 4, paddingHorizontal: 18, paddingVertical: 12 }]}>
         <Pressable style={styles.notificationBtn} onPress={() => { setDraftGiveawayPlatforms(notificationSettings.giveawayPlatforms); setDraftGiveawayTypes(notificationSettings.giveawayTypes); setNotificationOptionsVisible(true); }} accessibilityLabel="Giveaway notification settings">
           <Ionicons name={notificationSettings.giveawayAlerts ? "notifications" : "notifications-outline"} size={20} color={notificationSettings.giveawayAlerts ? themeColors.onAccent : themeColors.accentText} />
         </Pressable>
@@ -474,8 +478,8 @@ export default function FreeNow() {
         renderItem={({ item }) => {
           const isClaimed = claimedIds.has(item.id.toString());
           return (
-            <View style={[styles.card, isWeb && width >= 768 && styles.desktopCard]}>
-              <Image source={{ uri: item.thumbnail }} style={[styles.image, isWeb && width >= 768 && styles.desktopImage]} contentFit="cover" cachePolicy="memory-disk" />
+            <View style={[styles.card, isWeb && width >= 768 && styles.desktopCard, !isWeb && { marginHorizontal: 0, borderRadius: 20, padding: 10, backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Image source={{ uri: item.thumbnail }} style={[styles.image, isWeb && width >= 768 && styles.desktopImage, !isWeb && { width: 96, height: 102, borderRadius: 14 }]} contentFit="cover" cachePolicy="memory-disk" />
                 <View style={styles.cardContent}>
                 <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
                 <Text style={styles.platform}>{item.platforms}</Text>

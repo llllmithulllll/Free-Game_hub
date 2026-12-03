@@ -772,6 +772,17 @@ export default function Profile() {
           />
         </View>
 
+        {Platform.OS !== "web" && <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Open My Games. ${totalGames} saved, ${playing.length} currently playing.`}
+          onPress={() => router.push("/my-games")}
+          style={({ pressed }) => ({ marginHorizontal: 18, marginTop: 16, padding: 17, borderRadius: 24, backgroundColor: colors.accent, flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.85 : 1, elevation: 4, shadowColor: colors.shadow, shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } })}
+        >
+          <View style={{ width: 42, height: 42, borderRadius: 15, backgroundColor: colors.onAccent + "22", alignItems: "center", justifyContent: "center" }}><Ionicons name="game-controller" size={24} color={colors.onAccent} /></View>
+          <View style={{ flex: 1 }}><Text style={{ color: colors.onAccent, fontWeight: "900", fontSize: 16 }}>My Games</Text><Text style={{ color: colors.onAccent, fontSize: 12, marginTop: 3 }}>{totalGames} saved · {playing.length} playing now</Text></View>
+          <Ionicons name="chevron-forward" size={21} color={colors.onAccent} />
+        </Pressable>}
+
         {/* ACCOUNT */}
 
         <View style={[styles.accountHeadingRow, { marginTop: 8, marginBottom: 8 }]}>
@@ -1114,7 +1125,7 @@ export default function Profile() {
 
         {/* GAME LIBRARY */}
 
-        <Text
+        {Platform.OS === "web" && <Text
           style={[
             styles.mainSectionTitle,
             {
@@ -1123,8 +1134,8 @@ export default function Profile() {
           ]}
         >
           My Games
-        </Text>
-        <Animated.View entering={FadeInUp.duration(220).reduceMotion(ReduceMotion.System)}>
+        </Text>}
+        {Platform.OS === "web" && <Animated.View entering={FadeInUp.duration(220).reduceMotion(ReduceMotion.System)}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Open My Games. ${totalGames} saved, ${playing.length} currently playing.`}
@@ -1143,7 +1154,7 @@ export default function Profile() {
             </View>
             <Ionicons name="chevron-forward" size={21} color={themeColors.accentText} />
           </Pressable>
-        </Animated.View>
+        </Animated.View>}
 
         <View
           style={{

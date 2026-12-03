@@ -1,6 +1,7 @@
 import { auth, db } from "@/lib/firebase";
 import { ThemeProvider, useAppTheme } from "@/lib/theme";
 import GamePalLoader from "../components/GamePalLoader";
+import { hasSkippedProfileSetup } from "@/lib/auth-routing";
 import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as Notifications from "expo-notifications";
@@ -135,7 +136,7 @@ function RootNavigator() {
         const profileSnap = await withTimeout(getDoc(doc(db, "users", user.uid)));
         if (!active) return;
         const profile = profileSnap.exists() ? profileSnap.data() : {};
-        if ((!profile.username || !profile.dateOfBirth) && root !== "edit-profile") {
+        if ((!profile.username || !profile.dateOfBirth) && root !== "edit-profile" && !(await hasSkippedProfileSetup(user.uid))) {
           router.replace({ pathname: "/edit-profile", params: { completeProfile: "1" } });
           lastCheckedUid.current = user.uid;
           return;

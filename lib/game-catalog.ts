@@ -55,6 +55,7 @@ async function games(params: Record<string,string>) {
 }
 
 export const browseCatalog = (page: number) => games({page:String(page)});
+export const trendingCatalog = () => games({trending:"1"});
 export const searchCatalog = (q: string) => games({q:removePlatformSuffix(q).trim()});
 export async function catalogDetails(id: string) {
   if (!/^igdb-[1-9]\d*$/.test(id)) throw new Error("Open this older game from My Games to match its title.");

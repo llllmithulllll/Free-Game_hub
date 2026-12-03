@@ -8,10 +8,10 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import Head from "expo-router/head";
 import { useRouter } from "expo-router";
 import { isSexualContentGame, shouldFilterSexualContent } from "@/lib/content-filter";
-import { browseCatalog, searchCatalog, removePlatformSuffix } from "@/lib/game-catalog";
+import { browseCatalog, searchCatalog, trendingCatalog, removePlatformSuffix } from "@/lib/game-catalog";
 import { randomizeGames, type DiscoveryState, updateDiscoverySignals } from "@/lib/recommendations";
 
-import Animated, { FadeInUp, ReduceMotion } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInUp, ReduceMotion } from "react-native-reanimated";
 
 import {
   doc,
@@ -31,6 +31,7 @@ import {
   FlatList,
   Modal,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -141,6 +142,9 @@ export default function Home() {
   const [search, setSearch] = useState("");
 
   const [filterVisible, setFilterVisible] = useState(false);
+  const [mobileShelf, setMobileShelf] = useState("All");
+  const [trendingGames, setTrendingGames] = useState<any[]>([]);
+  const [featuredIndex, setFeaturedIndex] = useState(0);
 
   // ==========================================================
   // FILTER STATE
@@ -173,6 +177,9 @@ export default function Home() {
 
   useEffect(() => {
     initializeData();
+    if (Platform.OS !== "web") {
+      trendingCatalog().then(setTrendingGames).catch((error) => console.warn("Trending games unavailable:", error));
+    }
 
     return () => {
       if (searchTimeout.current) {
@@ -180,6 +187,12 @@ export default function Home() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (Platform.OS === "web" || trendingGames.length < 2) return;
+    const timer = setInterval(() => setFeaturedIndex((index) => index + 1), 7000);
+    return () => clearInterval(timer);
+  }, [trendingGames.length]);
 
   useEffect(() => {
     const user = auth.currentUser;
@@ -795,6 +808,7 @@ export default function Home() {
   const handleRefresh = async () => {
     if (loading || search.trim()) return;
     setRefreshing(true);
+    setFeaturedIndex((index) => index + 1);
     hasRecordedDiscovery.current = false;
     // IGDB's paginated catalog is stable; pulling to refresh rotates to a
     // different page, then the preference ranker shuffles that fresh batch.
@@ -1055,20 +1069,49 @@ export default function Home() {
     selectedPlatforms.length +
     selectedTypes.length;
 
-  const isStorefront = isWeb && !search.trim() && activeFilterCount === 0;
-  const storefrontGames = filteredGames.length > 1 ? filteredGames.slice(1) : filteredGames;
+  const mobileShelves = ["All", "PC", "PlayStation", "Xbox", "Nintendo"];
+  const shelfGames = !isWeb && mobileShelf !== "All"
+    ? filteredGames.filter((game) => getNameList(game.platforms).some((platform) =>
+        platform.toLowerCase().includes(mobileShelf.toLowerCase()) ||
+        (mobileShelf === "PC" && /\b(pc|windows|linux|mac)\b/i.test(platform)) ||
+        (mobileShelf === "Nintendo" && /switch/i.test(platform))
+      ))
+    : filteredGames;
+  const trendingShelf = !isWeb ? trendingGames.filter((game) =>
+    (!filterSexualContentRef.current || !isSexualContentGame(game)) &&
+    (mobileShelf === "All" || getNameList(game.platforms).some((platform) =>
+      platform.toLowerCase().includes(mobileShelf.toLowerCase()) ||
+      (mobileShelf === "PC" && /\b(pc|windows|linux|mac)\b/i.test(platform)) ||
+      (mobileShelf === "Nintendo" && /switch/i.test(platform))
+    ))) : [];
+  const featuredGame = (trendingShelf.length ? trendingShelf[featuredIndex % trendingShelf.length] : shelfGames[0]) || null;
+  const isStorefront = !search.trim() && activeFilterCount === 0;
+  const storefrontGames = shelfGames.filter((game) => String(game.id) !== String(featuredGame?.id));
   const extraGenres = [...new Set(storefrontGames.flatMap(getGameGenres))].filter((genre) =>
     !STOREFRONT_GENRES.some((knownGenre) => knownGenre.toLowerCase() === genre.toLowerCase()) &&
     storefrontGames.filter((game) => getGameGenres(game).some((name) => name.toLowerCase() === genre.toLowerCase())).length > 1
   );
-  const storeSections = [...STOREFRONT_GENRES, ...extraGenres].map((genre) => ({
-    genre,
-    games: storefrontGames.filter((game) => getGameGenres(game).some((name) =>
+  const sectionGenres = [...STOREFRONT_GENRES, ...extraGenres];
+  const sectionBuckets = new Map(sectionGenres.map((genre) => [genre, [] as any[]]));
+  const uncategorizedGames: any[] = [];
+  const assignedGameIds = new Set<string>();
+  for (const game of storefrontGames) {
+    if (assignedGameIds.has(String(game.id))) continue;
+    assignedGameIds.add(String(game.id));
+    const matches = sectionGenres.filter((genre) => getGameGenres(game).some((name) =>
       name.toLowerCase() === genre.toLowerCase() || name.toLowerCase().includes(genre.toLowerCase())
-    )),
-  })).filter((section) => section.games.length > 0);
-  const categorizedGameIds = new Set(storeSections.flatMap((section) => section.games.map((game) => String(game.id))));
-  const uncategorizedGames = storefrontGames.filter((game) => !categorizedGameIds.has(String(game.id)));
+    ));
+    if (!matches.length) {
+      uncategorizedGames.push(game);
+      continue;
+    }
+    const destination = matches.reduce((best, genre) =>
+      (sectionBuckets.get(genre)?.length ?? 0) < (sectionBuckets.get(best)?.length ?? 0) ? genre : best
+    );
+    sectionBuckets.get(destination)!.push(game);
+  }
+  const storeSections = sectionGenres.map((genre) => ({ genre, games: sectionBuckets.get(genre)! }))
+    .filter((section) => section.games.length > 0);
   if (uncategorizedGames.length > 0) storeSections.push({ genre: "More to explore", games: uncategorizedGames });
 
   const showAllByGenre = (genre: string) => {
@@ -1082,20 +1125,22 @@ export default function Home() {
   };
 
   const renderFeaturedHero = () => (
+    <Animated.View key={featuredGame.id} entering={!isWeb ? FadeIn.duration(320).reduceMotion(ReduceMotion.System) : undefined}>
     <Pressable
       {...(isWeb ? { className: "gh-featured-hero" } as any : {})}
-      onPress={() => router.push({ pathname: "/details", params: { id: filteredGames[0].id } })}
-      style={[styles.featuredHero, { height: Math.min(390, Math.max(250, viewportWidth * 0.23)) }]}
+      onPress={() => router.push({ pathname: "/details", params: { id: featuredGame.id } })}
+      style={[styles.featuredHero, { height: isWeb ? Math.min(390, Math.max(250, viewportWidth * 0.23)) : 224, marginHorizontal: isWeb ? 0 : 12, borderRadius: isWeb ? 22 : 26 }]}
     >
-      <Image source={{ uri: filteredGames[0].thumbnail }} style={StyleSheet.absoluteFillObject} contentFit="cover" cachePolicy="memory-disk" />
+      <Image source={{ uri: featuredGame.thumbnail }} style={StyleSheet.absoluteFillObject} contentFit="cover" cachePolicy="memory-disk" />
       <View style={[StyleSheet.absoluteFillObject, styles.featuredShade, { backgroundColor: "rgba(0,0,0,0.58)" }]} />
-      <View style={styles.featuredCopy}>
-        <Text style={[styles.featuredEyebrow, { color: "#f5c518" }]}>FEATURED GAME</Text>
-        <Text style={[styles.featuredTitle, { color: "#fff" }]} numberOfLines={2}>{filteredGames[0].title}</Text>
-        <Text style={[styles.featuredGenre, { color: "#eee" }]} numberOfLines={1}>{filteredGames[0].genre} · Picked for your discovery feed</Text>
-        <View style={styles.featuredCta}><Text style={styles.featuredCtaText}>Explore game</Text><Ionicons name="arrow-forward" size={16} color="#111" /></View>
+      <View style={[styles.featuredCopy, !isWeb && { padding: 18 }]}>
+        <Text style={[styles.featuredEyebrow, { color: isWeb ? "#f5c518" : colors.accent, fontSize: isWeb ? 12 : 10 }]}>{trendingShelf.length && !isWeb ? "TRENDING NOW" : "FEATURED GAME"}</Text>
+        <Text style={[styles.featuredTitle, { color: "#fff", fontSize: isWeb ? 34 : 25, lineHeight: isWeb ? 40 : 29 }]} numberOfLines={2}>{featuredGame.title}</Text>
+        <Text style={[styles.featuredGenre, { color: "#eee", fontSize: isWeb ? 14 : 12, marginBottom: isWeb ? 18 : 12 }]} numberOfLines={1}>{featuredGame.genre} · {trendingShelf.length && !isWeb ? "Popular on IGDB" : "Picked for you"}</Text>
+        <View style={[styles.featuredCta, !isWeb && { backgroundColor: colors.accent, borderRadius: 13, paddingVertical: 9, paddingHorizontal: 13 }]}><Text style={[styles.featuredCtaText, !isWeb && { color: colors.onAccent }]}>Explore game</Text><Ionicons name="arrow-forward" size={16} color={isWeb ? "#111" : colors.onAccent} /></View>
       </View>
     </Pressable>
+    </Animated.View>
   );
 
   // ==========================================================
@@ -1120,19 +1165,19 @@ export default function Home() {
       <GamingBackdrop />
       {/* SEARCH */}
 
-        <View style={[styles.searchHeader, isWeb && { width: "100%", maxWidth: 1480, alignSelf: "center", marginTop: viewportWidth >= 768 ? 28 : 20, paddingHorizontal: viewportWidth >= 768 ? 28 : 16 }]}>
-          <View style={styles.homeBrandHeader}>
+        <View style={[styles.searchHeader, isWeb && { width: "100%", maxWidth: 1480, alignSelf: "center", marginTop: viewportWidth >= 768 ? 28 : 20, paddingHorizontal: viewportWidth >= 768 ? 28 : 16 }, !isWeb && { marginTop: 12, paddingHorizontal: 14, marginBottom: 12 }]}>
+          {isWeb && <View style={styles.homeBrandHeader}>
             <Image
               source={require("@/assets/gamepal/logo-pack/png/gamepal-logo-color-transparent-1024.png")}
               contentFit="contain"
               accessibilityLabel="GamePal logo"
-              style={styles.homeBrandLogo}
+              style={[styles.homeBrandLogo, !isWeb && { width: 58, height: 58 }]}
             />
             <View style={styles.homeBrandCopy}>
               <Text style={[styles.homeBrandTitle, { color: colors.text, fontSize: isWeb && viewportWidth >= 768 ? 29 : 21 }]}>Discover games</Text>
               <Text style={[styles.homeBrandSubtitle, { color: colors.textSecondary }]}>Find your next favorite game.</Text>
             </View>
-          </View>
+          </View>}
         <View
           style={
             styles.searchRow
@@ -1206,6 +1251,11 @@ export default function Home() {
             )}
           </Pressable>}
         </View>
+        {!isWeb && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 12, paddingRight: 12 }}>
+          {mobileShelves.map(shelf => <Pressable key={shelf} onPress={() => setMobileShelf(shelf)} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: 14, borderWidth: 1, borderColor: mobileShelf === shelf ? colors.accentBorder : colors.border, backgroundColor: mobileShelf === shelf ? colors.accentSurface : colors.surface }}>
+            <Text style={{ color: mobileShelf === shelf ? colors.accentText : colors.textSecondary, fontSize: 12, fontWeight: "800" }}>{shelf}</Text>
+          </Pressable>)}
+        </ScrollView>}
       </View>
 
       {/* GAME LIST */}
@@ -1242,18 +1292,25 @@ export default function Home() {
           style={desktopSidebar ? { flex: 1, minWidth: 0 } : isWeb ? { width: "100%", maxWidth: 1480, alignSelf: "center" } : undefined}
           contentContainerStyle={{ paddingHorizontal: sidePadding, paddingBottom: 100 }}
           showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.accent} colors={[colors.accent]} />}
+          onMomentumScrollEnd={({ nativeEvent }) => { if (nativeEvent.contentOffset.y + nativeEvent.layoutMeasurement.height >= nativeEvent.contentSize.height - 400) handleLoadMore(); }}
         >
-          {filteredGames.length > 0 && renderFeaturedHero()}
-          {filteredGames.length === 0 && (
+          {featuredGame && renderFeaturedHero()}
+          {!featuredGame && (
             <View style={styles.emptyContainer}>
               {loading ? <GamePalLoader size={100} label="Loading games" fullScreen={false} /> : <Text style={styles.emptyText}>{catalogError || "No games are available right now."}</Text>}
             </View>
           )}
+          {featuredGame && storeSections.length === 0 && (
+            <View style={[styles.emptyContainer, { paddingTop: 20, paddingBottom: 24 }]}>
+              {loading ? <GamePalLoader size={86} label="Loading game shelves" fullScreen={false} /> : <Text style={[styles.emptyText, { color: colors.textSecondary, textAlign: "center", marginHorizontal: 18 }]}>No more games for this platform in the current batch. Pull down to refresh.</Text>}
+            </View>
+          )}
           {storeSections.map((section) => (
-            <View key={section.genre} style={styles.storeSection}>
+            <View key={section.genre} style={[styles.storeSection, !isWeb && { paddingLeft: 12, marginBottom: 18 }]}>
               <View style={styles.storeSectionHeader}>
                 <View>
-                  <Text style={styles.storeSectionTitle}>{section.genre} games</Text>
+                  <Text style={[styles.storeSectionTitle, !isWeb && { fontSize: 17 }]}>{section.genre} games</Text>
                   <Text style={styles.storeSectionSubtitle}>Explore picks from this genre</Text>
                 </View>
                 {section.genre !== "More to explore" && (

@@ -4,12 +4,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 import React, { useState } from "react";
-import { ActivityIndicator, Image, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import GoogleSignInButton from "@/components/GoogleSignInButton";
 import { getSignedInDestination } from "@/lib/auth-routing";
 
 export default function Login() {
-  const { resolvedMode } = useAppTheme();
+  const { resolvedMode, colors } = useAppTheme();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -70,15 +70,15 @@ export default function Login() {
             <Ionicons name="alert-circle-outline" size={60} color={themeColors.danger} />
             <Text style={styles.modalTitle}>Login Failed</Text>
             <Text style={styles.modalSubtitle}>{alertMsg}</Text>
-            <Pressable style={[styles.modalButton, { backgroundColor: '#ff4444' }]} onPress={() => setAlertVisible(false)}>
+            <Pressable style={[styles.modalButton, { backgroundColor: colors.danger }]} onPress={() => setAlertVisible(false)}>
               <Text style={styles.buttonText}>Try Again</Text>
             </Pressable>
           </View>
         </View>
       </Modal>
 
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-        <View style={styles.authCard}>
+      <ScrollView style={styles.scroll} contentContainerStyle={[styles.scrollContent, Platform.OS !== "web" && { paddingHorizontal: 16, paddingVertical: 28 }]} keyboardShouldPersistTaps="handled">
+        <View style={[styles.authCard, Platform.OS !== "web" && { padding: 22, borderRadius: 28, backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Image
             source={resolvedMode === "dark"
               ? require("@/assets/gamepal/logo-pack/png/gamepal-logo-white-transparent-1024.png")
@@ -87,19 +87,19 @@ export default function Login() {
             resizeMode="contain"
             style={styles.brandLogo}
           />
-          <Text style={styles.title}>Welcome Back</Text>
+          <Text style={[styles.title, Platform.OS !== "web" && { fontWeight: "900", letterSpacing: -0.5 }]}>Welcome Back</Text>
           <Text style={styles.subtitle}>Sign in to find your next favorite game.</Text>
 
-          <TextInput placeholder="Email" value={email} onChangeText={setEmail} style={styles.input} placeholderTextColor={themeColors.muted} keyboardType="email-address" autoCapitalize="none" />
+          <TextInput placeholder="Email" value={email} onChangeText={setEmail} style={[styles.input, Platform.OS !== "web" && { borderRadius: 14, backgroundColor: colors.surfaceRaised, borderColor: colors.border }]} placeholderTextColor={themeColors.muted} keyboardType="email-address" autoCapitalize="none" />
 
-          <View style={styles.passwordContainer}>
+          <View style={[styles.passwordContainer, Platform.OS !== "web" && { borderRadius: 14, backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}>
             <TextInput placeholder="Password" value={password} onChangeText={setPassword} style={styles.passwordInput} secureTextEntry={!showPassword} placeholderTextColor={themeColors.muted} />
             <Pressable onPress={() => setShowPassword(!showPassword)} style={styles.eyeIcon}>
               <Ionicons name={showPassword ? "eye-off" : "eye"} size={20} color={themeColors.muted} />
             </Pressable>
           </View>
 
-          <Pressable style={styles.button} onPress={handleLogin} disabled={loading}>
+          <Pressable style={[styles.button, Platform.OS !== "web" && { borderRadius: 14, backgroundColor: colors.accent }]} onPress={handleLogin} disabled={loading}>
             {loading ? <ActivityIndicator color={themeColors.onAccent} /> : <Text style={styles.buttonText}>Login</Text>}
           </Pressable>
 

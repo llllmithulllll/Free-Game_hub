@@ -43,9 +43,9 @@ export default function TabLayout() {
           borderTopColor: colors.border,
           borderBottomWidth: isWideWeb ? 1 : 0,
           borderBottomColor: colors.border,
-          height: isWideWeb ? 68 : 60,
-          paddingBottom: isWideWeb ? 0 : 4,
-          elevation: 0,
+          height: isWideWeb ? 68 : 64,
+          paddingBottom: isWideWeb ? 0 : 5,
+          ...(Platform.OS !== "web" ? { position: "absolute" as const, left: 12, right: 12, bottom: 8, borderRadius: 22, borderWidth: 1, borderColor: colors.border, overflow: "hidden" as const, elevation: 12, shadowColor: colors.shadow, shadowOpacity: 0.22, shadowRadius: 14, shadowOffset: { width: 0, height: 6 } } : { elevation: 0 }),
         },
         tabBarIndicatorStyle: { height: isWideWeb ? 3 : 0, backgroundColor: colors.accent },
         tabBarLabelStyle: {
@@ -54,7 +54,7 @@ export default function TabLayout() {
           textTransform: "none",
           marginTop: isWideWeb ? 0 : 0,
         },
-        tabBarItemStyle: isWideWeb ? { height: 64, width: "auto", paddingHorizontal: 20 } : { height: 56 },
+        tabBarItemStyle: isWideWeb ? { height: 64, width: "auto", paddingHorizontal: 20 } : { height: 57 },
         tabBarContentContainerStyle: isWideWeb ? { width: "100%", maxWidth: 1480, alignSelf: "center" } : undefined,
       }}
     >

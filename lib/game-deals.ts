@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import { requestJson } from "./http-json";
+import { gameServiceBaseUrl } from "./game-catalog";
 
 export type GameDeal = {
   title: string;
@@ -8,7 +9,7 @@ export type GameDeal = {
   price: number;
   regularPrice: number;
   savings: number;
-  currency: "USD";
+  currency: string;
   url: string;
 };
 
@@ -20,6 +21,15 @@ type RawDeal = {
 const base = "https://www.cheapshark.com/api/1.0";
 const headers = Platform.OS === "web" ? undefined : { "User-Agent": "GamePal/1.0 (https://github.com/llllmithulllll/Free-Game_hub)" };
 let storeNames: Record<string, string> | null = null;
+
+/** Regional prices supplied by IsThereAnyDeal through the Worker. */
+export async function getIndiaDeals(page = 0): Promise<GameDeal[]> {
+  const rows = await requestJson<GameDeal[]>(`${gameServiceBaseUrl}/deals-india?page=${page}`, 12000);
+  if (!Array.isArray(rows)) throw new Error("India deals service returned invalid data.");
+  return rows.filter(row => typeof row.title === "string" && typeof row.store === "string" &&
+    typeof row.currency === "string" && Number.isFinite(row.price) && Number.isFinite(row.regularPrice) &&
+    typeof row.url === "string" && /^https:\/\//.test(row.url));
+}
 
 function normalize(name: string) {
   return name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();

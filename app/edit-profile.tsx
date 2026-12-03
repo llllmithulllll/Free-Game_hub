@@ -1,4 +1,5 @@
 import { ageFromDateOfBirth, dateOfBirthFromStorage } from "@/lib/content-filter";
+import { markProfileSetupSkipped } from "@/lib/auth-routing";
 import GamePalLoader from "@/components/GamePalLoader";
 import ProfileAvatar from "@/components/ProfileAvatar";
 import { deleteProfileAvatar, uploadProfileAvatar } from "@/lib/profile-avatars";
@@ -173,6 +174,26 @@ export default function EditProfile() {
     }
   };
 
+  const skipSetup = async () => {
+    const user = auth.currentUser;
+    if (!user) return router.replace("/login");
+    setSaving(true);
+    try {
+      await setDoc(doc(db, "users", user.uid, "preferences", "data"), {
+        categories: [],
+        sexualContentFilter: true,
+        updatedAt: serverTimestamp(),
+      }, { merge: true });
+      await markProfileSetupSkipped(user.uid);
+      router.replace("/(tabs)");
+    } catch (error) {
+      console.error("Could not skip profile setup:", error);
+      showAlert("Could not continue", "Check your connection and try again. Your content filter will stay on.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const age = ageFromDateOfBirth(dateOfBirth);
 
   if (loading) {
@@ -186,6 +207,12 @@ export default function EditProfile() {
       keyboardShouldPersistTaps="handled"
       entering={SlideInRight.duration(220).reduceMotion(ReduceMotion.System)}
     >
+      {completeProfile === "1" && Platform.OS !== "web" && <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
+        <Text style={{ color: colors.accentText, fontSize: 12, fontWeight: "900", letterSpacing: 1 }}>GAMEPAL · SETUP</Text>
+        <Pressable onPress={() => void skipSetup()} disabled={saving || uploadingAvatar} accessibilityRole="button" accessibilityLabel="Skip setup for now" style={{ padding: 9 }}>
+          <Text style={{ color: colors.textSecondary, fontWeight: "800" }}>Skip setup →</Text>
+        </Pressable>
+      </View>}
       {completeProfile !== "1" && (
         <Pressable onPress={() => router.back()} style={styles.back}>
           <Ionicons name="arrow-back" size={22} color={themeColors.accentText} />
@@ -193,7 +220,7 @@ export default function EditProfile() {
         </Pressable>
       )}
       <Text style={styles.title}>{completeProfile === "1" ? "Complete your profile" : "Edit profile"}</Text>
-      <Text style={styles.subtitle}>{completeProfile === "1" ? "Add your name, username, and date of birth to finish setting up your account." : "Manage your profile details and the contact links friends can see."}</Text>
+      <Text style={styles.subtitle}>{completeProfile === "1" ? "Add your details now or skip setup. Without a birth date, the content filter stays on. You can choose a username later in Profile." : "Manage your profile details and the contact links friends can see."}</Text>
 
       <Text style={styles.section}>PROFILE</Text>
       <Text style={styles.label}>Profile picture · optional</Text>

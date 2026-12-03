@@ -1,8 +1,8 @@
 # GamePal — Project Handoff
 
-**Last updated:** 2026-12-02
+**Last updated:** 2026-12-04
 **Workspace:** `E:\project\app`  
-**Current branch:** `codex/gif-avatars-worker-icons`  
+**Current branch:** `codex/next-feature`
 **Audience:** A future AI assistant or developer continuing this project
 
 Read this document and `README.md` before editing. This file records the product context, recent implementation work, known failures, and what still needs verification. It intentionally excludes `.env` contents and all API/Firebase values.
@@ -13,7 +13,7 @@ GamePal is a React Native + Expo game discovery and social library app that must
 
 Core product areas:
 
-- Discover and search games through RAWG.
+- Discover and search games through IGDB via the Cloudflare Worker.
 - Browse free game, DLC/loot, and other offers from GamerPower; track claimed offers.
 - Maintain a personal library and open details for games.
 - Register/login with age-aware onboarding and preferences.
@@ -25,7 +25,7 @@ Core product areas:
 
 - Responsive Expo app/site: desktop storefront layout, game search and filtering, featured/catalog shelves, themed scrollbar, page/card transitions, swipe navigation, and reduced-motion support.
 - Account onboarding: date of birth, preference setup after login, age-aware sexual-content filtering, and profile editing.
-- Game library: statuses, claimed offers separate from DLC, claimed-offer RAWG title matching, and Home refresh/discovery ordering.
+- Game library: statuses, claimed offers separate from DLC, conservative claimed-offer IGDB title matching, and Home refresh/discovery ordering.
 - Giveaways: offer categories, platform filters, claim/share actions, and local notification settings.
 - Friends: username search, requests/acceptance, public friend profiles, game/review visibility, and Discord/Signal contact links.
 - PC compatibility: manual desktop/laptop CPU, GPU, and RAM profile; FPSHQ search/forecasts; profile settings and onboarding entry.
@@ -35,7 +35,16 @@ Core product areas:
 - Avatar upload uses the deployed Worker URL as a fallback when `EXPO_PUBLIC_AVATAR_API_URL` is unset. A different Worker endpoint can override it; no secret is required for this public URL. The Worker and R2 bucket still must be live for uploads to succeed.
 - Firestore rules for private PC specs, library giveaway types, optional avatar URLs/keys, and social access are maintained in `firestore.rules`.
 
-This branch contains source-level implementation. The owner previously deployed the Tenor version of the Worker; the current source needs an R2 bucket and redeploy. No complete Android release build or Firebase Console rules publish was completed by the assistant.
+The current Worker is deployed for IGDB catalog and mobile trending games. Avatar uploads still require an R2 bucket and its binding, which the owner has avoided because of billing. India regional deals are coded but require a separate IsThereAnyDeal API key stored with Wrangler. No complete Android release build or Firebase Console rules publish was completed by the assistant.
+
+### Latest mobile redesign
+
+- The user supplied `gamepal_console_grade_tactile_gaming.tsx` as a visual reference and limited this pass to mobile. Do not port its React DOM components directly into Expo Native or replace its sample catalog with mock data.
+- Mobile Home is search-first with platform quick shelves, IGDB visits-based rotating trending hero, and horizontal genre shelves. Each game is assigned to exactly one shelf; **View all** returns all matches for that genre. Pull-to-refresh fetches a different catalog page. The GamePal logo and “Discover games” heading are hidden on mobile Home, while web is unchanged.
+- Mobile tabs use a floating dock while retaining the existing theme-specific console icon and swipe navigation. Profile moves My Games to a prominent wide card; Giveaways, Deals, Friends, Login, Signup, Preferences, My Games, and game details have mobile styling updates.
+- Game details show artwork and screenshots before library controls, description, and metadata/publisher information. The first-time profile screen has **Skip setup**: it writes safe empty preferences, records a per-device skip marker, and opens the app. No date of birth means the sexual-content filter stays on. Friends may generate a fallback username when opened; users can set their own in Edit Profile. Preferences has **Skip for now** and PC setup already has **Later**.
+- Google basic sign-in does not provide date of birth. Google's People API needs a separate birthday scope and consent, and can return partial dates, so the app continues to request DOB directly for age filtering.
+- The Worker `/catalog?trending=1` endpoint uses IGDB's daily Visits popularity primitive and was deployed and observed returning 75 games on 2026-12-04. `/deals-india` uses IsThereAnyDeal `country=IN` after `ITAD_API_KEY` is set as a Worker secret; until then the mobile Deals tab falls back to CheapShark USD and labels the source. Search and per-game detail deals still use international USD offers.
 
 ## 3. Current repository and secrets
 
@@ -60,7 +69,7 @@ The local root `.env` exists. Do not open it, print it, copy values into documen
 
 ### Recommendation/discovery
 
-- Home uses RAWG for the catalog and a Firestore `global_games` cache, with local AsyncStorage cache and pagination/search.
+- Home uses IGDB through the Worker, with local AsyncStorage cache and pagination/search. The Worker sorts browse pages by total rating count and serves a separate Visits-based trending feed.
 - Preference categories and locally stored discovery impressions affect ordering; the user asked for repetition to decrease and favored genres to be shown more often as interest signals accumulate.
 - Pull-to-refresh and fresh game rotation were requested and implemented in Home.
 - The web Home storefront has a featured title, genre shelves with horizontal scrolling, view-all filtering, search, and a desktop filter sidebar. The user previously reported empty shelves/alignment issues; code has been revised, but must be checked in the running browser because this was not visually verified in this session.
@@ -71,8 +80,8 @@ The local root `.env` exists. Do not open it, print it, copy values into documen
 - Latest change: giveaway action buttons wrap on narrow layouts, the card content has `minWidth: 0`, and Share has a compact fixed size to stop it escaping the card on the owner’s Realme Narzo 50 Pro.
 - A claimed giveaway now stores a `giveawayType` field (`game`, `loot`, `beta`, or `other`).
 - `app/my-games.tsx` adds separate **Claimed Offers** (non-DLC claims) and **Claimed DLC** filters alongside **All**. Older claims without `giveawayType` use title-based detection as a fallback.
-- Tapping a claimed offer queries the same RAWG API used by Home via `lib/game-catalog.ts`, then navigates to `/details` with the RAWG game ID. Successful lookup IDs are cached while My Games remains mounted.
-- Follow-up fix: RAWG lookup removes known platform suffixes (for example, `(PC)` or `(Steam)`) before sending the query, then scores title similarity, accepts exact names, and rejects low-confidence or close-tie candidates. My Games explains when no safe match is found and lets the user search Home. This prevents wrong detail pages; it does not make RAWG aliases/releases exhaustive.
+- Tapping a claimed offer queries IGDB via `lib/game-catalog.ts`, then navigates to `/details` with a verified IGDB game ID. Successful lookup IDs are cached while My Games remains mounted.
+- IGDB lookup removes known platform suffixes (for example, `(PC)` or `(Steam)`) and requires a unique exact match against the title or aliases. My Games explains when no safe match is found and lets the user search Home.
 - **Firestore dependency:** `validLibraryEntry()` in `firestore.rules` must allow `giveawayType`; until the updated rules are published, new claim writes may be rejected.
 
 ### PC compatibility and FPS
@@ -110,19 +119,19 @@ Expo Router’s main entry is `expo-router/entry` (see `package.json`). Importan
 |---|---|
 | `app/_layout.tsx` | Theme/auth/onboarding gate and root stack |
 | `app/(tabs)/_layout.tsx` | Home, Giveaways, Friends, Profile tabs |
-| `app/(tabs)/index.tsx` | RAWG home/discovery/storefront |
+| `app/(tabs)/index.tsx` | IGDB home/discovery/storefront |
 | `app/(tabs)/free_now.tsx` | GamerPower giveaways |
 | `app/(tabs)/friends.tsx` | Player search and relationships |
 | `app/(tabs)/profile.tsx` | Profile/settings/appearance entry |
 | `app/my-games.tsx` | Personal game library |
-| `app/details.tsx` | RAWG details/reviews/screenshots |
+| `app/details.tsx` | IGDB details/reviews/screenshots |
 | `app/edit-profile.tsx` | Profile editing |
 | `app/friend-profile.tsx` | Friend profile and library |
 | `app/preferences.tsx` | Game preference onboarding |
 | `lib/firebase.ts` | Firebase config and native/web SDK initialization |
 | `lib/theme.tsx` | Theme state and themed alert UI |
 | `lib/local-notifications.ts` | Notification permissions/settings/delivery |
-| `lib/game-catalog.ts` | RAWG search for claimed offer titles |
+| `lib/game-catalog.ts` | IGDB catalog and claimed offer title lookup |
 | `lib/social.ts` | Stable relationship document ID |
 | `lib/profile-avatars.ts` | Authenticated local image/GIF upload and owned-file deletion through the Worker |
 | `gif-worker/src/index.js` | Firebase ID-token validation, image signature/size checks, R2 upload/delete, and public avatar reads |
@@ -181,8 +190,8 @@ Debug APKs may require Metro; use a successful release APK to launch independent
 - **Web white screen / Expo Notifications API unavailable:** notification response APIs are guarded by `Platform.OS !== 'web'` in root layout.
 - **Web “Element type is invalid” from undefined `Html`:** `app/+html.tsx` now uses intrinsic `<html>/<head>/<body>` and exported `ScrollViewStyleReset`.
 - **Game catalog slow / giveaways spinner:** prior work added caching, request handling, and errors, but performance should still be verified on the actual phone/network.
-- **Claimed offer opens an unrelated game:** `lib/game-catalog.ts` now rejects weak/ambiguous matches instead of defaulting to the first RAWG result. The My Games screen shows a safe no-match message. Verify against claims with editions, abbreviations, DLC titles, and similarly named sequels.
-- **RAWG query has a platform suffix:** claimed-offer lookup strips common trailing platform labels such as `(PC)`, `(Steam)`, PS5, Xbox and Nintendo Switch before the RAWG request and match scoring.
+- **Claimed offer opens an unrelated game:** `lib/game-catalog.ts` rejects ambiguous IGDB matches instead of defaulting to a first result. The My Games screen shows a safe no-match message. Verify against claims with editions, abbreviations, DLC titles, and similarly named sequels.
+- **IGDB query has a platform suffix:** claimed-offer lookup strips common trailing platform labels such as `(PC)`, `(Steam)`, PS5, Xbox and Nintendo Switch before the IGDB request and exact-title check.
 - **PC FPS data:** FPSHQ lookup is live in the optional PC compatibility route. Verify GPU/CPU autocomplete and a measured and a predicted game forecast on web and Android; verify Firestore save only after rules are published. No FPSHQ API key is needed. Catalog-wide filtering remains outstanding.
 - **GIF profile search previously showed `FirebaseError: not-found`:** Tenor stopped accepting new API clients in January 2026, so search was removed. The app now permits optional local photo/GIF uploads through `EXPO_PUBLIC_AVATAR_API_URL`. The owner deployed the old Worker at `https://gamepal-gif-search.thakurmithlesh988.workers.dev`; it must be redeployed from this branch after creating the `gamepal-avatars` R2 bucket and setting only `FIREBASE_PROJECT_ID`. No `TENOR_API_KEY` is needed. R2 has a monthly free allowance, but activating its subscription and usage above the allowance can incur charges; see `gif-worker/README.md` before activation.
 - **Profile picture requirement:** The route gate no longer forces avatar selection. Profile pictures are optional; Edit Profile offers change/remove and allows saving without an avatar. The Worker limits uploads to 5 MB and JPEG/PNG/WebP/GIF signatures. Publish updated `firestore.rules`, set `EXPO_PUBLIC_AVATAR_API_URL`, and test uploads with an authenticated account.
@@ -196,7 +205,7 @@ Debug APKs may require Metro; use a successful release APK to launch independent
 1. Ask the owner to confirm whether the corrected entire `firestore.rules` file publishes. If not, get the exact current Console message and line; do not guess.
 2. Have the owner build using Java 17 and the arm64-only Gradle command. If it fails, collect the full CMake diagnostic before changing ABIs or native configuration.
 3. Verify claimed offer layout on Realme Narzo 50 Pro: Claim/Open/Share stay inside narrow cards, and actions remain usable.
-4. Verify a `type: loot` claim lands in **Claimed DLC**, a game claim lands in **Claimed Offers**, and tapping a claimed game resolves through RAWG to the correct detail page.
+4. Verify a `type: loot` claim lands in **Claimed DLC**, a game claim lands in **Claimed Offers**, and tapping a claimed game resolves through IGDB to the correct detail page.
 5. Test legacy friend search only after each old account opens Friends once. Verify rules are published and report permission-denied errors accurately.
 6. Run the web app via `npm run web`; check desktop, tablet, mobile, tabs, search/sidebar alignment, category shelves, detail navigation, reduced-motion behavior, and giveaway layout.
 7. Do not add or run automated tests unless the owner asks; keep a clear record of what was actually verified.
@@ -210,13 +219,13 @@ The owner wants users to save PC specs, filter to games that should run, and see
 - Vendor describes its catalog as ~60k games, ~1.9k GPUs, ~415 CPUs and ~58k FPS measurement rows. Its terms state commercial use is allowed with visible attribution. Fair-use guidance is approximately 60 requests/minute/IP and responses are cached for one hour; confirm sustained production volume/terms directly with the provider before launch.
 - Do not label a modeled projection as measured FPS. Surface the source, resolution/preset, and range/confidence. Real results vary with laptop power limits, thermals, drivers, RAM, patches, upscaling, and in-game scenes.
 - A mobile app cannot automatically detect a Windows desktop’s CPU/GPU/RAM. The safe first design is user-entered specs saved to their own Firestore profile. A future auto-detection companion must be a separate signed desktop app, transparent, opt-in, and minimized to hardware identifiers.
-- Avoid requesting one forecast for every RAWG game on every app open. Use user search / current visible results, a bounded recommendation set, memoized per-spec forecasts, local/server cache with expiry, request deduplication, and graceful behavior on provider limits. For robust commercial scale, abstract the FPS provider behind `lib/` or a backend and confirm service terms/SLA and volume with FPSHQ. The separate backend also protects future private credentials, though this API currently documents no key requirement.
+- Avoid requesting one forecast for every IGDB game on every app open. Use user search / current visible results, a bounded recommendation set, memoized per-spec forecasts, local/server cache with expiry, request deduplication, and graceful behavior on provider limits. For robust commercial scale, abstract the FPS provider behind `lib/` or a backend and confirm service terms/SLA and volume with FPSHQ. The separate backend also protects future private credentials, though this API currently documents no key requirement.
 - Other researched options: PCGameBenchmarks-associated GitHub snapshots list requirements and modeled FPS for 17k+ games under CC BY 4.0 and report estimates can be off about 30% typically / 40% for integrated GPUs; useful for offline comparison but not a live guaranteed API. PCGamingWiki offers useful game metadata but rate-limits and is not an FPS-prediction service. System Requirements Lab documents a site-integrator path; request a partnership/API quote before relying on it for a commercial integration.
 - Implemented initial cross-platform slice: optional **PC compatibility** onboarding/settings route, manual CPU/GPU/RAM + resolution/preset, FPSHQ search/autocomplete, saved private Firestore specs, and per-game forecast with visible “estimate” / “measured” labels and attribution. Catalog-wide filtering remains next; integrate via bounded current Home results and cached lookups rather than a forecast for every title.
 
 ## 11. API sourcing and current recommendation
 
-The current catalog remains RAWG. Its claimed-title resolver fix is implemented, but no provider change was made. For production, fix match quality through conservative title resolution and provider abstraction; do not swap to a second catalog API without checking content coverage, image rights, attribution, quotas, and commercial terms. Separately, move any API key that must remain secret out of `EXPO_PUBLIC_*` into a trusted backend. The FPSHQ API is promising for PC FPS lookup but should be evaluated on representative laptop/integrated GPUs and real user configurations before presenting its projections as dependable.
+The current catalog is IGDB via a Worker. For production, continue to validate match quality, image rights, attribution, quotas, and commercial terms. Keep private API credentials in Worker secrets, never `EXPO_PUBLIC_*`. The FPSHQ API should be evaluated on representative laptop/integrated GPUs and real user configurations before presenting its projections as dependable.
 
 ## 12. Appearance palettes and animated background marks
 

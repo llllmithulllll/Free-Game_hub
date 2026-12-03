@@ -173,7 +173,7 @@ export default function Details() {
       </View>
       <ScrollView style={styles.detailScroll} contentContainerStyle={styles.detailScrollContent}>
       <View style={[styles.content, Platform.OS === "web" && { width: "100%", maxWidth: 1160, alignSelf: "center" }]}>
-        <View style={[styles.hero, { height: Platform.OS === "web" ? Math.min(420, Math.max(260, width * 0.26)) : 250 }]}>
+        <View style={[styles.hero, { height: Platform.OS === "web" ? Math.min(420, Math.max(260, width * 0.26)) : 250 }, Platform.OS !== "web" && { marginHorizontal: -20, width: width, borderRadius: 0, marginTop: 0 }]}>
           <Image source={{ uri: game.thumbnail }} style={styles.heroBlur} contentFit="cover" blurRadius={28} cachePolicy="memory-disk" />
           <View style={[styles.heroShade, { backgroundColor: colors.overlay }]} />
           <Image source={{ uri: game.thumbnail }} style={styles.banner} contentFit="contain" cachePolicy="memory-disk" />
@@ -188,8 +188,32 @@ export default function Details() {
           </Pressable>
         </View>
 
+        {screenshots.length > 0 && <>
+          <Text style={styles.sectionTitle}>Screenshots</Text>
+          <FlatList
+            horizontal
+            data={screenshots}
+            keyExtractor={(item, index) => index.toString()}
+            showsHorizontalScrollIndicator={false}
+            renderItem={({ item }) => <Image source={{ uri: item.image }} style={[styles.screenshot, Platform.OS !== "web" && { width: Math.min(width * 0.68, 280), height: 158, borderRadius: 16 }]} contentFit="cover" />}
+          />
+        </>}
+
+        <Text style={styles.sectionTitle}>My library</Text>
+        <View style={styles.statusRow}>
+          {["To Play", "Playing", "Completed"].map((s) => (
+            <Pressable key={s} onPress={() => updateStatus(s)} style={[styles.statusTab, status === s && styles.statusTabActive, Platform.OS !== "web" && { borderRadius: 14, paddingVertical: 12 }]}>
+              <Text style={[styles.statusTabText, status === s && styles.statusTabTextActive]}>{s}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        {typeof game.rating === "number" && <Text style={styles.meta}>IGDB player rating · {Math.round(game.rating)}/100</Text>}
+        <Text style={styles.sectionTitle}>About</Text>
+        <Text style={styles.desc}>{game.description}</Text>
+
         <Text style={styles.sectionTitle}>Game information</Text>
-        <View style={[styles.infoPanel, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <View style={[styles.infoPanel, { backgroundColor: colors.surface, borderColor: colors.border }, Platform.OS !== "web" && { borderRadius: 20, padding: 17 }]}>
           {game.platforms.length > 0 && <Text style={[styles.infoText, { color: colors.text }]}><Text style={{ fontWeight: "700" }}>Platforms  </Text>{game.platforms.join(" · ")}</Text>}
           {game.releaseDate && <Text style={[styles.infoText, { color: colors.text }]}><Text style={{ fontWeight: "700" }}>First released  </Text>{game.releaseDate}</Text>}
           {game.gameType && <Text style={[styles.infoText, { color: colors.text }]}><Text style={{ fontWeight: "700" }}>Type  </Text>{game.gameType}</Text>}
@@ -198,28 +222,6 @@ export default function Details() {
           {game.developers.length > 0 && <Text style={[styles.infoText, { color: colors.text }]}><Text style={{ fontWeight: "700" }}>Developer  </Text>{game.developers.join(" · ")}</Text>}
           {game.publishers.length > 0 && <Text style={[styles.infoText, { color: colors.text }]}><Text style={{ fontWeight: "700" }}>Publisher  </Text>{game.publishers.join(" · ")}</Text>}
         </View>
-
-        <Text style={styles.sectionTitle}>Library Status</Text>
-        <View style={styles.statusRow}>
-          {["To Play", "Playing", "Completed"].map((s) => (
-            <Pressable key={s} onPress={() => updateStatus(s)} style={[styles.statusTab, status === s && styles.statusTabActive]}>
-              <Text style={[styles.statusTabText, status === s && styles.statusTabTextActive]}>{s}</Text>
-            </Pressable>
-          ))}
-        </View>
-
-        <Text style={styles.sectionTitle}>Screenshots</Text>
-        <FlatList 
-          horizontal 
-          data={screenshots} 
-          keyExtractor={(item, index) => index.toString()}
-          showsHorizontalScrollIndicator={false} 
-          renderItem={({ item }) => <Image source={{ uri: item.image }} style={styles.screenshot} />} 
-        />
-
-        {typeof game.rating === "number" && <Text style={styles.meta}>IGDB player rating · {Math.round(game.rating)}/100</Text>}
-        <Text style={styles.sectionTitle}>About</Text>
-        <Text style={styles.desc}>{game.description}</Text>
 
         <Text style={styles.sectionTitle}>Current PC deals</Text>
         {dealsLoading ? <Text style={[styles.infoText, { color: colors.muted }]}>Checking current offers…</Text>
