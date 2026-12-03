@@ -21,6 +21,10 @@ This document summarizes the accumulated source changes on `codex/gif-avatars-wo
 - Added a dedicated Edit Profile page for account details, age, Discord, and Signal links.
 - Added public username profiles, friend search/requests/acceptance, friend game/review views, and profile avatars on friend/search rows.
 - Replaced Tenor GIF search with optional photo/GIF upload from device or browser. Users can change/remove their avatar; choosing a profile picture is no longer required to access the app or save profile details.
+- Replaced Android's browser-based custom-URI Google OAuth flow with native Google Credential Manager and Firebase ID-token authentication; retained Firebase popup sign-in on web. Added the explicit sign-in fallback for first-time users after a “no saved credential” response. Added Expo config and dependency setup. A local `google-services.json` and a fresh native APK build are required before testing this fix.
+- Fixed the Firestore preference rule so under-18 users can save the required sexual-content filter, while only adults can disable it. Preference save errors now identify permission denials, and startup account checks time out to avoid an endless loader when Firestore stalls.
+- Fixed first-time Google profile creation to include the email and server creation timestamp required by the Firestore `users/{uid}` create rule. Existing profile updates do not alter the creation timestamp.
+- Avatar uploads now fall back to the documented deployed Worker URL when its optional `.env` override is missing; the selected-file Blob is explicitly narrowed before size/type validation.
 
 ## PC compatibility
 
@@ -48,6 +52,6 @@ This document summarizes the accumulated source changes on `codex/gif-avatars-wo
 
 ## Verification status
 
-- No end-to-end app build or test suite was run for this accumulated branch.
+- No end-to-end app build or test suite was run for this accumulated branch. The Google Credential Manager migration is source-configured but still needs the owner's local `google-services.json`, Android prebuild, release build, and device sign-in verification.
 - The source Worker now requires an R2 bucket binding and only a `FIREBASE_PROJECT_ID` secret. The old Tenor deployment must be replaced by deploying this source. Firebase rules still need to be published if that has not been done in Firebase Console.
 - The installed APK can retain the old launcher icon until rebuilt and reinstalled.

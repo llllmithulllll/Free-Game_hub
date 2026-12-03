@@ -11,6 +11,19 @@ import { Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+const AUTH_CHECK_TIMEOUT_MS = 12_000;
+const AUTH_BOOTSTRAP_TIMEOUT_MS = 15_000;
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs = AUTH_CHECK_TIMEOUT_MS): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Account setup check timed out")), timeoutMs);
+    promise.then(
+      (value) => { clearTimeout(timer); resolve(value); },
+      (error) => { clearTimeout(timer); reject(error); },
+    );
+  });
+}
+
 export default function RootLayout() {
   return (
     <ThemeProvider>
@@ -56,13 +69,31 @@ function RootNavigator() {
   const [isAuthReady, setIsAuthReady] = useState(isPublicWebRoute);
 
   // Tracks which signed-in user we've already fetched preferences for, so we
-  // don't re-hit Firestore on every navigation (useSegments() returns a new
-  // array reference on every route change, which used to re-run this whole
-  // check each time).
+  // don't re-hit Firestore on every route change.
   const lastCheckedUid = useRef<string | null>(null);
 
   useEffect(() => {
+    let active = true;
+    let authResolved = false;
+
+    // If Firebase Auth never resolves (for example, persisted auth storage is
+    // unavailable on a device), show the sign-in screen instead of leaving
+    // the native splash loader up indefinitely. A late auth response can
+    // still route the user to their account.
+    const bootstrapTimeout = setTimeout(() => {
+      if (!active || authResolved) return;
+      setLoading(false);
+      setIsAuthReady(true);
+      if (root !== "login" && root !== "signup" && !isPublicWebRoute) {
+        router.replace("/login");
+      }
+    }, AUTH_BOOTSTRAP_TIMEOUT_MS);
+
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      authResolved = true;
+      clearTimeout(bootstrapTimeout);
+      if (!active) return;
+
       if (!user) {
         lastCheckedUid.current = null;
         // Allow visitors to browse games, details, and giveaways on the web.
@@ -101,7 +132,8 @@ function RootNavigator() {
       // birth. Collect those before preferences so every account has the data
       // used by friend search and age-aware content filtering.
       try {
-        const profileSnap = await getDoc(doc(db, "users", user.uid));
+        const profileSnap = await withTimeout(getDoc(doc(db, "users", user.uid)));
+        if (!active) return;
         const profile = profileSnap.exists() ? profileSnap.data() : {};
         if ((!profile.username || !profile.dateOfBirth) && root !== "edit-profile") {
           router.replace({ pathname: "/edit-profile", params: { completeProfile: "1" } });
@@ -112,7 +144,7 @@ function RootNavigator() {
         const prefRef = doc(db, "users", user.uid, "preferences", "data");
         let prefSnap;
         try {
-          prefSnap = await getDoc(prefRef);
+          prefSnap = await withTimeout(getDoc(prefRef));
         } catch (readError: any) {
           // Right after sign-in, Firestore's very first request can
           // occasionally fire before the fresh ID token is fully attached,
@@ -120,11 +152,12 @@ function RootNavigator() {
           // rules. Force a token refresh and retry once before giving up.
           if (readError?.code === "permission-denied") {
             await user.getIdToken(true);
-            prefSnap = await getDoc(prefRef);
+            prefSnap = await withTimeout(getDoc(prefRef));
           } else {
             throw readError;
           }
         }
+        if (!active) return;
         lastCheckedUid.current = user.uid;
 
         if (!prefSnap.exists()) {
@@ -139,15 +172,27 @@ function RootNavigator() {
           }
         }
       } catch (error) {
+        if (!active) return;
         console.error("Layout Pref Check Error:", error);
+        // Do not trap a returning user behind the startup animation when
+        // Firestore is slow or temporarily unavailable. Their signed-in app
+        // remains usable, and the route-specific screens can retry their reads.
+        lastCheckedUid.current = user.uid;
+        if (!isAuthenticatedAppRoute) router.replace("/(tabs)");
       } finally {
-        setLoading(false);
-        setIsAuthReady(true);
+        if (active) {
+          setLoading(false);
+          setIsAuthReady(true);
+        }
       }
     });
 
-    return unsubscribe;
-  }, [isPublicWebRoute, isAuthenticatedAppRoute, root, segments, router]);
+    return () => {
+      active = false;
+      clearTimeout(bootstrapTimeout);
+      unsubscribe();
+    };
+  }, [isPublicWebRoute, isAuthenticatedAppRoute, root, router]);
 
   if (loading || !isAuthReady) {
     return (

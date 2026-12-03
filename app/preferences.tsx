@@ -17,12 +17,20 @@ export default function Preferences() {
   useEffect(() => {
     const loadPrefs = async () => {
       const user = auth.currentUser;
-      if (!user) return;
-      const snap = await getDoc(doc(db, "users", user.uid, "preferences", "data"));
-      if (snap.exists()) setSelectedCats(snap.data().categories || []);
+      if (!user) {
+        router.replace("/login");
+        return;
+      }
+      try {
+        const snap = await getDoc(doc(db, "users", user.uid, "preferences", "data"));
+        if (snap.exists()) setSelectedCats(snap.data().categories || []);
+      } catch (error) {
+        console.warn("Could not load game preferences:", error);
+        showAlert("Could not load preferences", "Check your connection and Firestore rules. You can still choose your genres and try saving again.");
+      }
     };
     loadPrefs();
-  }, []);
+  }, [router, showAlert]);
 
   const toggleCat = (cat: string) => {
     const lower = cat.toLowerCase();
@@ -33,7 +41,10 @@ export default function Preferences() {
 
   const handleSave = async () => {
     const user = auth.currentUser;
-    if (!user) return;
+    if (!user) {
+      router.replace("/login");
+      return;
+    }
     try {
       setSaving(true);
       // ✅ Saves to cloud database
@@ -44,8 +55,12 @@ export default function Preferences() {
       }, { merge: true });
       
       router.replace("/pc-compatibility?onboarding=1");
-    } catch (e) {
-      showAlert("Error", "Failed to sync preferences.");
+    } catch (error: any) {
+      console.error("Preference save failed:", error);
+      const message = error?.code === "permission-denied"
+        ? "Firestore rejected this save. Publish the corrected firestore.rules file in Firebase Console, then try again."
+        : error?.message || "Check your connection and try again.";
+      showAlert("Could not save preferences", message);
     } finally {
       setSaving(false);
     }

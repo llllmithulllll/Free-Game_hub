@@ -13,6 +13,7 @@
       "bundleIdentifier": "com.llllmithulllll.freegamehub"
     },
     "android": {
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#0B0F19",
         "foregroundImage": "./assets/gamepal/gamepal-adaptive-foreground-1024.png",
@@ -30,6 +31,7 @@
     },
     "plugins": [
       "expo-router",
+      "react-native-nitro-google-signin",
       [
         "expo-image-picker",
         {

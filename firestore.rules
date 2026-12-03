@@ -120,7 +120,7 @@ service cloud.firestore {
           || (
             data.sexualContentFilter is bool
             && (
-              data.sexualContentFilter == false
+              data.sexualContentFilter == true
               || isAtLeast18(request.auth.uid)
             )
           )

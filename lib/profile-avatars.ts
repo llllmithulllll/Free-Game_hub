@@ -1,6 +1,9 @@
 import { auth } from "@/lib/firebase";
 
-const AVATAR_API_URL = process.env.EXPO_PUBLIC_AVATAR_API_URL?.replace(/\/$/, "");
+const AVATAR_API_URL = (
+  process.env.EXPO_PUBLIC_AVATAR_API_URL ||
+  "https://gamepal-gif-search.thakurmithlesh988.workers.dev"
+).replace(/\/$/, "");
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 
 export type PickedAvatarFile = {
@@ -39,7 +42,7 @@ function inferImageMime(file: PickedAvatarFile, blob: Blob) {
 }
 
 export async function uploadProfileAvatar(file: PickedAvatarFile): Promise<UploadedAvatar> {
-  const blob = file.file || await fetch(file.uri).then((result) => {
+  const blob: Blob = file.file ?? await fetch(file.uri).then((result) => {
     if (!result.ok) throw new Error("Could not read the selected file.");
     return result.blob();
   });

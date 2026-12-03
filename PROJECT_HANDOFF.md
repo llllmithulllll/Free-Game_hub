@@ -1,6 +1,6 @@
 # GamePal — Project Handoff
 
-**Last updated:** 2026-11-19  
+**Last updated:** 2026-12-02
 **Workspace:** `E:\project\app`  
 **Current branch:** `codex/gif-avatars-worker-icons`  
 **Audience:** A future AI assistant or developer continuing this project
@@ -32,6 +32,7 @@ Core product areas:
 - Appearance: light/dark/auto, Classic/Xbox/PlayStation/Nintendo/Neon/RGB palettes, themed cards/alerts, animated background marks, and active-tab icon tilt.
 - Brand assets: animated loading marks, colored GamePal wordmark in the Home header, and a colored controller-only app icon without the wordmark. `app.json` references the correct assets; Android generated launcher files are local/ignored and should be regenerated with Expo prebuild on another checkout.
 - Optional profile picture upload: users may choose a photo or animated GIF, change it later, remove it, or skip it entirely. A Firebase-authenticated Cloudflare Worker stores files in R2 and serves them to profiles/friends; Tenor is no longer used.
+- Avatar upload uses the deployed Worker URL as a fallback when `EXPO_PUBLIC_AVATAR_API_URL` is unset. A different Worker endpoint can override it; no secret is required for this public URL. The Worker and R2 bucket still must be live for uploads to succeed.
 - Firestore rules for private PC specs, library giveaway types, optional avatar URLs/keys, and social access are maintained in `firestore.rules`.
 
 This branch contains source-level implementation. The owner previously deployed the Tenor version of the Worker; the current source needs an R2 bucket and redeploy. No complete Android release build or Firebase Console rules publish was completed by the assistant.
@@ -50,6 +51,12 @@ The local root `.env` exists. Do not open it, print it, copy values into documen
 - Under-18 users get sexual-content titles filtered. Adults can control the filter in Profile.
 - New accounts choose game categories/preferences.
 - Root navigation/auth routing is in `app/_layout.tsx`.
+- Google auth uses Firebase Auth. Android now uses Google's native Credential Manager through `react-native-nitro-google-signin`, sending its ID token into Firebase `signInWithCredential`; web still uses Firebase `signInWithPopup`. The Android implementation avoids the unsupported `app://` browser OAuth redirect.
+- Android auth follows the Credential Manager cascade: saved credential (`signIn`), new/account selection (`createAccount`), and explicit sign-in UI (`presentExplicitSignIn`) if no saved credential is found. This fallback was added after the user reported that the Google dialog closed with “Google sign-in did not return an account.”
+- Preferences saving now permits the safe `sexualContentFilter: true` value for all ages, while the rules still forbid under-18/unknown-age accounts from setting it to `false`. Publish the updated `firestore.rules` in Firebase Console; local edits do not affect the live project.
+- Startup Firestore profile/preference reads now have a 12-second timeout. If the lookup stalls/fails, the auth gate releases the startup loader and routes a signed-in user to the app instead of trapping them behind the animation. Route screens may still show their own connection/rules errors.
+- Native Google auth configuration lives in `app.json` and expects a local root `google-services.json` from the Firebase Android app. That file is gitignored. Android uses `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` as the token audience; the Android OAuth client ID is configured by package + SHA-1 in Google Cloud/Firebase and is not an app `.env` field.
+- A native rebuild is required after the package/config changes: `npx expo prebuild --platform android`, then `cd android; .\gradlew.bat assembleRelease -PreactNativeArchitectures=arm64-v8a`. The user must add `google-services.json` locally first. This current change has not been built or device-tested.
 
 ### Recommendation/discovery
 
@@ -165,6 +172,11 @@ History:
 Debug APKs may require Metro; use a successful release APK to launch independently on the phone.
 
 ## 8. Known reported errors and fixes
+
+- **Google sign-in page reported `Error 400` / “custom URI is not enabled for your Android client”:** Android had been using `expo-auth-session` browser OAuth with the app's `app://` scheme. Replaced the Android platform implementation with Credential Manager (`components/GoogleSignInButton.android.tsx`) and retained the existing Firebase web popup and iOS fallback. Added the Nitro sign-in package, Expo plugin, and `android.googleServicesFile` config. To finish local setup, download the Firebase Android app's `google-services.json` into the repo root (ignored by Git), verify Google provider is enabled, ensure Android OAuth package/SHA-1 match the key used for the test APK, add testing accounts under OAuth Audience when app status is Testing, then prebuild and assemble a fresh APK. Do not use an Android custom-URI redirect, add localhost, or put Android client ID into `.env`. See README's Google sign-in setup.
+- **Preferences denied for under-18 users / app appears stuck at startup:** The save always set `sexualContentFilter: true`, while the old rule mistakenly required adults for `true`. Corrected rule semantics: `true` is allowed for everyone; only adults can set it to `false`. Also improved preference error messages and added a 12-second timeout/fallback for root Firestore auth checks. Publish the corrected `firestore.rules` in Firebase Console and install a newly built APK to use these code changes.
+- **Google username/profile save rejected despite published rules:** New `users/{uid}` documents require `email` and `createdAt`, but `edit-profile.tsx` previously omitted both when completing a first-time Google profile. The editor now writes the Firebase account email and server creation timestamp only when creating the profile doc, while retaining the existing update path. Rebuild/reload app JS after this source change; rules do not need another change for this issue.
+- **Avatar upload said service URL was not configured:** `lib/profile-avatars.ts` now defaults to the deployed `gamepal-gif-search` Worker endpoint. Deploy the Worker/R2 before uploading; set `EXPO_PUBLIC_AVATAR_API_URL` only to override the endpoint. The file reader also narrows to a non-null Blob before validating size/type.
 
 - **Web white screen / Expo Notifications API unavailable:** notification response APIs are guarded by `Platform.OS !== 'web'` in root layout.
 - **Web “Element type is invalid” from undefined `Html`:** `app/+html.tsx` now uses intrinsic `<html>/<head>/<body>` and exported `ScrollViewStyleReset`.

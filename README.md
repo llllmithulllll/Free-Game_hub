@@ -4,6 +4,7 @@ GamePal is a cross-platform game discovery and social library app built with Exp
 
 For the project’s current status, implementation decisions, known issues, and handoff notes, read [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md) before changing code.
 For a categorized list of changes on this branch, see [CHANGELOG.md](CHANGELOG.md).
+For a screen-by-screen navigation map and requirements for a safe visual redesign, see [UI_REDESIGN_SPEC.md](UI_REDESIGN_SPEC.md).
 
 ## Features
 
@@ -87,29 +88,40 @@ EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID=
 EXPO_PUBLIC_RAWG_API_KEY=
 EXPO_PUBLIC_AVATAR_API_URL=https://gamepal-gif-search.thakurmithlesh988.workers.dev
 EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=
-EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID=
 EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID=
 ```
 
-Use the Firebase web app configuration and a RAWG API key. Expo embeds `EXPO_PUBLIC_*` values into builds, so treat distributable APKs as containing those client configuration values. Do not put server credentials or private admin keys in this file.
+Use the Firebase web app configuration and a RAWG API key. `EXPO_PUBLIC_AVATAR_API_URL` is an optional override; if omitted, the app uses the deployed GamePal avatar Worker URL. Expo embeds `EXPO_PUBLIC_*` values into builds, so treat distributable APKs as containing those client configuration values. Do not put server credentials or private admin keys in this file.
 
 ### Google sign-in setup
 
-1. In Firebase Console, open **Authentication → Sign-in method** and enable **Google**.
-2. In Google Cloud Console, use the OAuth credentials associated with the same Firebase project. Add a **Web application** OAuth client and put its client ID in `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`.
-3. Create an **Android** OAuth client for package `com.llllmithulllll.freegamehub`. Register the SHA-1 fingerprint of the signing key used to build the app, then put that client ID in `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID`. For the current local debug build, Android Studio's debug key can be inspected with:
+Android uses Google's native Credential Manager through `react-native-nitro-google-signin`; it does not use the old browser redirect to the app's custom `app://` URI. Web sign-in continues to use Firebase's popup flow. Android's native flow needs a fresh native build after installing or changing the sign-in package.
+
+1. In Firebase Console, open **Authentication → Sign-in method** and enable **Google**. In **Project settings → General → Your apps**, select or add the Android app with package `com.llllmithulllll.freegamehub`.
+2. Add the SHA-1 fingerprints for the keys that sign the APKs you will test. For the local debug key, from the project root:
 
    ```powershell
-   keytool -list -v -keystore android/app/debug.keystore -alias androiddebugkey -storepass android -keypass android
+   cd android
+   .\gradlew.bat signingReport
    ```
 
-   For a release APK, register the release signing key's SHA-1 too. Never share or commit a keystore or its passwords.
-4. If you distribute an iOS app, create an **iOS** OAuth client for bundle ID `com.llllmithulllll.freegamehub` and set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`.
-5. In Firebase Authentication's **Authorized domains**, add the domain that serves the web app.
-6. Put the client IDs in your private local `.env`. Client IDs are public app configuration; never put a client secret in the Expo app.
-7. Restart Expo after changing `.env`. Rebuild and reinstall the Android app to apply the native auth configuration; a Metro reload alone does not update an installed APK.
+   Register both debug and release SHA-1 values if you test both APK types. If you later publish through Google Play App Signing, also register the Play **app signing key** SHA-1. Never share or commit a keystore or its passwords.
+3. In Google Cloud Console, use the same project as Firebase. Ensure it has an **Android OAuth client** matching the exact package and SHA-1. Download the updated Android `google-services.json` from Firebase Project settings and place it at the project root as `google-services.json`. It is ignored by Git in this project. This is Firebase's client configuration file; do not put a service-account key or client secret in the app.
+4. Use the **Web application OAuth client ID** from that same project as `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` in your local `.env`. The Android client ID is registered in Google Cloud, but it is **not** entered into the app or `.env`; Credential Manager identifies the Android app from its package and signing certificate. If you already have `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` in `.env`, it is obsolete for Android and can be removed. No OAuth client secret belongs in the app.
+5. For an OAuth audience in **Testing**, add each Google account you will test with under **Google Auth Platform → Audience → Test users**. You do not need to publish the website or add a website domain just to test the Android app. Authorized domains are for web OAuth origins/redirects.
+6. Generate the native Android project and build a new standalone APK (run from the project root):
 
-Google sign-in uses Firebase Auth on web and the Expo browser ID-token flow on Android. Google accounts are asked for an in-app username and date of birth before game-preference setup when those fields do not already exist.
+   ```powershell
+   npx expo prebuild --platform android
+   cd android
+   .\gradlew.bat assembleRelease -PreactNativeArchitectures=arm64-v8a
+   ```
+
+   Install `android\app\build\outputs\apk\release\app-release.apk` on the phone. A Metro reload or reinstall of an older APK cannot add the native Credential Manager code. After the Web client ID changes, rebuild the APK so the new value is embedded.
+
+The Android button authenticates with Firebase using the Google ID token. It tries Credential Manager's saved-account flow, then account creation, then the explicit Google sign-in UI if no saved credential is found. App-created Google accounts continue through the existing username, date-of-birth, and game-preference onboarding. The remaining `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` is only for the separate iOS sign-in setup; iOS has not been configured or verified here.
+
+Google sign-in uses Firebase Auth on web and native Credential Manager on Android. Google accounts are asked for an in-app username and date of birth before game-preference setup when those fields do not already exist.
 
 ### Install dependencies and run
 

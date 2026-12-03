@@ -27,6 +27,7 @@ export default function EditProfile() {
   const [avatarUrl, setAvatarUrl] = useState("");
   const [avatarStorageKey, setAvatarStorageKey] = useState("");
   const [previousAvatarStorageKey, setPreviousAvatarStorageKey] = useState("");
+  const [profileExists, setProfileExists] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -45,6 +46,7 @@ export default function EditProfile() {
           getDoc(doc(db, "publicProfiles", user.uid)),
         ]);
         const profile = profileSnap.exists() ? profileSnap.data() : {};
+        setProfileExists(profileSnap.exists());
         const links = linksSnap.exists() ? linksSnap.data() : {};
         const publicProfile = publicSnap.exists() ? publicSnap.data() : {};
         setDisplayName(profile.displayName || user.displayName || "");
@@ -97,6 +99,9 @@ export default function EditProfile() {
     const normalizedSignalLink = signalLink.trim();
 
     if (!user) return;
+    if (!user.email?.trim()) {
+      return showAlert("Google account email missing", "Sign out and retry Google sign-in, or use an account with an email address.");
+    }
     if (!normalizedName) return showAlert("Name required", "Enter a display name.");
     if (!/^[a-z0-9_]{3,20}$/.test(usernameLower)) {
       return showAlert("Check your username", "Use 3–20 letters, numbers, or underscores.");
@@ -123,7 +128,9 @@ export default function EditProfile() {
           displayName: normalizedName,
           username: normalizedUsername,
           usernameLower,
+          email: user.email.trim().toLowerCase(),
           dateOfBirth: Timestamp.fromDate(new Date(`${dateOfBirth}T00:00:00.000Z`)),
+          ...(!profileExists ? { createdAt: serverTimestamp() } : {}),
           updatedAt: serverTimestamp(),
         }, { merge: true }),
         setDoc(doc(db, "publicProfiles", user.uid), {
@@ -145,6 +152,7 @@ export default function EditProfile() {
           updatedAt: serverTimestamp(),
         }, { merge: true })] : []),
       ]);
+      setProfileExists(true);
       if (previousAvatarStorageKey && previousAvatarStorageKey !== avatarStorageKey) {
         await deleteProfileAvatar(previousAvatarStorageKey).catch((error) => console.warn("Old profile picture cleanup failed:", error));
         setPreviousAvatarStorageKey(avatarStorageKey);
@@ -154,9 +162,12 @@ export default function EditProfile() {
         completeProfile === "1" ? "Your profile is ready. Next, choose the games and genres you like." : "Your profile is updated. Contact links are shared with accepted friends only.",
         [{ text: "Done", onPress: () => completeProfile === "1" ? router.replace("/preferences") : router.back() }],
       );
-    } catch (error) {
+    } catch (error: any) {
       console.error("Edit profile save failed:", error);
-      showAlert("Could not save", "Please check your connection and try again. If you just updated Firestore rules, make sure they have finished publishing.");
+      const message = error?.code === "permission-denied"
+        ? "Firestore denied a profile write. Confirm the latest rules are published and rebuild the app with this profile fix."
+        : error?.message || "Check your connection and try again.";
+      showAlert("Could not save your profile", message);
     } finally {
       setSaving(false);
     }

@@ -46,6 +46,9 @@ app-example
 .env.local
 .env.*.local
 
+# Firebase Android client configuration used by native Google Credential Manager
+/google-services.json
+
 local.properties
 
 # Cloudflare Worker build cache

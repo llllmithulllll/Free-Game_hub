@@ -1,5 +1,5 @@
 import { auth } from "@/lib/firebase";
-import { createThemedStyles, useAppTheme } from "@/lib/theme";
+import { createThemedStyles } from "@/lib/theme";
 import * as Google from "expo-auth-session/providers/google";
 import * as WebBrowser from "expo-web-browser";
 import { GoogleAuthProvider, signInWithCredential, signInWithPopup } from "firebase/auth";
@@ -9,7 +9,6 @@ import { ActivityIndicator, Platform, Pressable, Text, View } from "react-native
 WebBrowser.maybeCompleteAuthSession();
 
 const WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || "not-configured.apps.googleusercontent.com";
-const ANDROID_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID || "not-configured.apps.googleusercontent.com";
 const IOS_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || "not-configured.apps.googleusercontent.com";
 
 type Props = {
@@ -19,7 +18,6 @@ type Props = {
 };
 
 export default function GoogleSignInButton({ disabled = false, onSuccess, onError }: Props) {
-  const { colors } = useAppTheme();
   const [loading, setLoading] = useState(false);
   const onSuccessRef = useRef(onSuccess);
   const onErrorRef = useRef(onError);
@@ -28,7 +26,6 @@ export default function GoogleSignInButton({ disabled = false, onSuccess, onErro
   onErrorRef.current = onError;
 
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
-    androidClientId: ANDROID_CLIENT_ID,
     iosClientId: IOS_CLIENT_ID,
     webClientId: WEB_CLIENT_ID,
     selectAccount: true,
@@ -59,7 +56,7 @@ export default function GoogleSignInButton({ disabled = false, onSuccess, onErro
       ? !!process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID
       : Platform.OS === "ios"
         ? !!process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID
-        : !!process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID;
+        : false;
     if (!configured) {
       onError("Google sign-in needs the platform OAuth client ID in your local .env. See README.md for setup.");
       return;
@@ -100,9 +97,9 @@ export default function GoogleSignInButton({ disabled = false, onSuccess, onErro
   };
 
   return (
-    <Pressable accessibilityRole="button" onPress={startSignIn} disabled={disabled || loading} style={[styles.button, { borderColor: colors.border, opacity: disabled ? 0.65 : 1 }]}>
-      {loading ? <ActivityIndicator color="#202124" /> : <View style={styles.googleMark}><Text style={styles.googleG}>G</Text></View>}
-      <Text style={styles.buttonText}>{loading ? "Connecting to Google…" : "Continue with Google"}</Text>
+    <Pressable accessibilityRole="button" onPress={startSignIn} disabled={disabled || loading} style={[styles.button, { backgroundColor: "#FFFFFF", borderColor: "#DADCE0", opacity: disabled || loading ? 0.65 : 1 }]}>
+      {loading ? <ActivityIndicator color="#4285F4" /> : <View style={styles.googleMark}><Text style={styles.googleG}>G</Text></View>}
+      <Text style={[styles.buttonText, { color: "#202124" }]}>{loading ? "Connecting to Google…" : "Continue with Google"}</Text>
       <View style={{ width: 20 }} />
     </Pressable>
   );
