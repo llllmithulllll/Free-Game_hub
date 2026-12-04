@@ -7,7 +7,8 @@ export type GameDeal = {
   thumbnail?: string;
   store: string;
   price: number;
-  regularPrice: number;
+  regularPrice: number | null;
+  voucher?: string;
   savings: number;
   currency: string;
   url: string;
@@ -27,8 +28,8 @@ export async function getIndiaDeals(page = 0): Promise<GameDeal[]> {
   const rows = await requestJson<GameDeal[]>(`${gameServiceBaseUrl}/deals-india?page=${page}`, 12000);
   if (!Array.isArray(rows)) throw new Error("India deals service returned invalid data.");
   return rows.filter(row => typeof row.title === "string" && typeof row.store === "string" &&
-    typeof row.currency === "string" && Number.isFinite(row.price) && Number.isFinite(row.regularPrice) &&
-    typeof row.url === "string" && /^https:\/\//.test(row.url));
+    typeof row.currency === "string" && Number.isFinite(row.price) && (row.regularPrice === null || Number.isFinite(row.regularPrice)) &&
+    typeof row.url === "string" && /^https:\/\//.test(row.url)).map(row => ({ ...row, title: row.title.replace(/&#0*39;/g, "'") }));
 }
 
 function normalize(name: string) {
@@ -57,5 +58,7 @@ export async function getGameDeals(options: { title?: string; search?: string; s
       currency: "USD" as const,
       url: `https://www.cheapshark.com/redirect?dealID=${encodeURIComponent(row.dealID)}`,
     }))
-    .filter(row => Number.isFinite(row.price) && Number.isFinite(row.regularPrice) && row.price < row.regularPrice);
+    .filter(row => Number.isFinite(row.price) && (row.regularPrice === null || Number.isFinite(row.regularPrice)) && row.price < row.regularPrice);
 }
+
+

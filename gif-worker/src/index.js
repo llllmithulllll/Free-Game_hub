@@ -1,3 +1,4 @@
+import { pushPing } from "./push-ping.js";
 import { catalog } from "./catalog.js";
 import { indiaDeals } from "./india-deals.js";
 const FIREBASE_JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
@@ -133,6 +134,7 @@ export default {
     if (!env.FIREBASE_PROJECT_ID) return json({ error: "Avatar service is not configured." }, 503, origin);
     const uid = await verifyFirebaseUser(request, env.FIREBASE_PROJECT_ID);
     if (!uid) return json({ error: "Sign-in required." }, 401, origin);
+    if (request.method === "POST" && ["/ping-device","/ping-send"].includes(path)) return pushPing(request,env,uid,path,json,origin);
     if (!env.AVATARS) return json({ error: "Avatar storage is not configured." }, 503, origin);
 
     if (request.method === "POST" && path === "/upload") {
@@ -163,3 +165,4 @@ export default {
     return json({ error: "Unknown endpoint." }, 404, origin);
   },
 };
+

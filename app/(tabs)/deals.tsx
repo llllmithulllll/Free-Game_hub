@@ -1,9 +1,11 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { requestLocalNotificationPermission, showLocalNotification } from "@/lib/local-notifications";
 import { getGameDeals, getIndiaDeals, type GameDeal } from "@/lib/game-deals";
 import { useAppTheme } from "@/lib/theme";
 import { Ionicons } from "@expo/vector-icons";
-import { Image } from "expo-image";
+import DealArtwork from "@/components/DealArtwork";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Linking, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, ScrollView, FlatList, Linking, Platform, Pressable, Text, TextInput, View } from "react-native";
 
 export default function Deals() {
   const { colors } = useAppTheme();
@@ -15,6 +17,33 @@ export default function Deals() {
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(true);
   const [source, setSource] = useState<"india" | "global">("global");
+  const [store, setStore] = useState("");
+  const [alerts, setAlerts] = useState(false);
+  const preferred = ["Steam", "GOG", "Epic Games Store", "Humble Store", "Fanatical", "GreenManGaming"];
+  const priority = (name: string) => preferred.includes(name) ? preferred.indexOf(name) : preferred.length;
+  const stores = [...new Set(deals.map(row => row.store))].sort((a,b) => priority(a)-priority(b) || a.localeCompare(b));
+  const ranked = deals.filter(row => !store || row.store === store).sort((a,b) => {
+    const q = query.trim().toLowerCase();
+    const match = (title: string) => q && title.toLowerCase() === q ? 2 : q && title.toLowerCase().startsWith(q) ? 1 : 0;
+    return match(b.title)-match(a.title) || b.savings-a.savings || priority(a.store)-priority(b.store);
+  });
+  const seenTitles = new Set<string>();
+  const visible = store ? ranked : ranked.filter(row => {
+    const title = row.title.toLowerCase();
+    if (seenTitles.has(title)) return false;
+    seenTitles.add(title);
+    return true;
+  }).slice(0, 8);
+  useEffect(() => { void AsyncStorage.getItem("deals.alerts").then(v => setAlerts(v === "on")).catch(() => {}); }, []);
+  const toggleAlerts = async () => {
+    if (!alerts && !await requestLocalNotificationPermission()) {
+      Alert.alert("Enable deal alerts", "Allow notifications in your device settings.");
+      return;
+    }
+    await AsyncStorage.removeItem("deals.seen");
+    await AsyncStorage.setItem("deals.alerts", alerts ? "off" : "on");
+    setAlerts(!alerts);
+  };
   const requestId = useRef(0);
 
   const load = async (nextPage: number, search: string, replace: boolean) => {
@@ -38,6 +67,14 @@ export default function Deals() {
       if (id !== requestId.current) return;
       setSource(nextSource);
       setDeals(current => replace ? rows : [...current, ...rows.filter(row => !current.some(existing => existing.url === row.url))]);
+      if (alerts && !search && nextPage === 0 && nextSource === "india" && rows.length) {
+        const seen: string[] = JSON.parse(await AsyncStorage.getItem("deals.seen") || "[]");
+        const key = (row: GameDeal) => JSON.stringify([row.url,row.price]);
+        const fresh = rows.find(row => !seen.includes(key(row)));
+        if (id !== requestId.current) return;
+        await AsyncStorage.setItem("deals.seen", JSON.stringify([...new Set([...rows.map(key), ...seen])].slice(0, 500)));
+        if (seen.length && fresh) await showLocalNotification("New India deal", fresh.title + " · " + fresh.currency + " " + fresh.price + " at " + fresh.store, { url: "/(tabs)/deals" });
+      }
       setPage(nextPage);
       setHasMore(rows.length === 30);
     } catch (cause) {
@@ -56,12 +93,13 @@ export default function Deals() {
   useEffect(() => {
     requestId.current += 1;
     setDeals([]);
+    setStore("");
     const timer = setTimeout(() => {
       setHasMore(true);
       void load(0, query.trim(), true);
     }, query ? 350 : 0);
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [query, alerts]);
 
   const openDeal = (url: string) => {
     if (url.startsWith("https://")) void Linking.openURL(url);
@@ -77,21 +115,29 @@ export default function Deals() {
       <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{source === "india" ? "India market · prices shown in the store’s currency" : "International PC offers · USD prices may differ in India"}{query ? " · Search uses international offers" : ""}</Text>
     </View>
     <FlatList
-      data={deals}
+      ListHeaderComponent={<View style={{ gap: 10 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+          {["", ...stores].map(name => <Pressable key={name} onPress={() => setStore(name)} accessibilityRole="button" accessibilityState={{ selected: name === store }} style={{ padding: 10, borderRadius: 12, borderWidth: 1, borderColor: name === store ? colors.accent : colors.border }}>
+            <Text style={{ color: colors.text }}>{name || "Top picks"}</Text>
+          </Pressable>)}
+        </ScrollView>
+        {Platform.OS !== "web" && <Pressable onPress={() => void toggleAlerts().catch(() => Alert.alert("Could not save alert setting"))}><Text style={{ color: colors.accentText, paddingVertical: 8 }}>India deal alerts · {alerts ? "On" : "Off"}</Text></Pressable>}
+      </View>}
+      data={visible}
       keyExtractor={item => item.url}
       contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 90, gap: 10, width: "100%", maxWidth: 1000, alignSelf: "center" }}
       refreshing={refreshing}
       onRefresh={() => { setRefreshing(true); void load(0, query.trim(), true); }}
-      onEndReached={() => { if (!loading && hasMore && deals.length > 0) void load(page + 1, query.trim(), false); }}
+      
       onEndReachedThreshold={0.4}
       ListEmptyComponent={!loading ? <Text style={{ color: colors.muted, textAlign: "center", padding: 32 }}>{error || "No matching discounts right now."}</Text> : null}
-      ListFooterComponent={loading ? <ActivityIndicator color={colors.accent} style={{ margin: 20 }} /> : error && deals.length ? <Text style={{ color: colors.muted, textAlign: "center" }}>{error}</Text> : null}
+      ListFooterComponent={loading ? <ActivityIndicator color={colors.accent} style={{ margin: 20 }} /> : error && deals.length ? <Text style={{ color: colors.muted, textAlign: "center" }}>{error}</Text> : hasMore && deals.length ? <Pressable onPress={() => void load(page + 1, query.trim(), false)}><Text style={{ color: colors.accentText, textAlign: "center", padding: 14 }}>Load more offers</Text></Pressable> : null}
       renderItem={({ item }) => <Pressable onPress={() => openDeal(item.url)} style={{ flexDirection: "row", alignItems: "center", gap: 14, padding: 12, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: Platform.OS === "web" ? 14 : 20 }}>
-        {item.thumbnail ? <Image source={{ uri: item.thumbnail }} style={{ width: 92, height: 72, borderRadius: Platform.OS === "web" ? 8 : 13 }} contentFit="cover" /> : <View style={{ width: 92, height: 72, backgroundColor: colors.surfaceRaised, borderRadius: 8 }} />}
+        <DealArtwork key={item.title + (item.thumbnail || "")} title={item.title} thumbnail={item.thumbnail} />
         <View style={{ flex: 1, gap: 4 }}>
           <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15 }} numberOfLines={2}>{item.title}</Text>
           <Text style={{ color: colors.muted, fontSize: 12 }}>{item.store}</Text>
-          <Text style={{ color: colors.accentText, fontWeight: "800" }}>{item.currency} {item.price.toFixed(2)}  ·  {item.savings}% off</Text>
+          <Text style={{ color: colors.accentText, fontWeight: "800" }}>{item.currency} {item.price.toFixed(2)}  ·  {item.savings}% off{item.voucher ? " · Code " + item.voucher : ""}</Text>
         </View>
         <Ionicons name="open-outline" size={18} color={colors.accentText} />
       </Pressable>}

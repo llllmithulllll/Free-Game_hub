@@ -255,6 +255,21 @@ service cloud.firestore {
         allow delete: if owns(userId);
       }
 
+      match /pings/{sender} {
+        allow list, delete: if owns(userId);
+        allow get: if owns(userId) || (owns(sender) && acceptedFriend(userId));
+        allow create, update: if owns(sender) && acceptedFriend(userId)
+          && request.resource.data.keys().hasOnly(['index', 'replyTo', 'sentAt'])
+          && request.resource.data.index is int && request.resource.data.index >= 0 && request.resource.data.index < (request.resource.data.replyTo == '' ? 6 : 4)
+          && request.resource.data.replyTo is string
+          && (request.resource.data.replyTo == '' || (
+            request.resource.data.replyTo.matches('^[0-9]{13}$')
+            && exists(/databases/$(database)/documents/users/$(sender)/pings/$(userId))
+            && get(/databases/$(database)/documents/users/$(sender)/pings/$(userId)).data.replyTo == ''))
+          && request.resource.data.sentAt == request.time
+          && (resource == null || request.time >= resource.data.sentAt + duration.value(15, 's'));
+      }
+
       match /socialLinks/{linksId} {
         allow read: if owns(userId) || acceptedFriend(userId);
         allow create, update: if owns(userId) && linksId == 'links' && validSocialLinks();
@@ -300,6 +315,12 @@ service cloud.firestore {
       allow read: if true;
       allow create, update: if signedIn() && validGlobalGame(gameId);
       allow delete: if false;
+    }
+
+    // Friend profiles query reviews by author across all games.
+    match /{path=**}/reviews/{reviewId} {
+      allow list: if signedIn() && request.query.limit <= 30
+        && (owns(resource.data.userId) || acceptedFriend(resource.data.userId));
     }
 
     match /games/{gameId}/reviews/{reviewId} {

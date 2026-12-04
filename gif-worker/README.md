@@ -1,6 +1,6 @@
 # GamePal Avatar Upload Worker
 
-The same Worker also serves the IGDB catalog and its daily visits-based trending feed at `/catalog`, without R2. Optional India regional PC deals are served at `/deals-india` after an IsThereAnyDeal API key is configured.
+The same Worker also serves the IGDB catalog and its daily visits-based trending feed at `/catalog`, without R2. Optional India regional PC deals are served at `/deals-india` using the API or the public India RSS fallback.
 
 ## Optional India PC deals
 
@@ -11,7 +11,9 @@ wrangler secret put ITAD_API_KEY
 wrangler deploy
 ```
 
-Paste the key only into Wrangler's private prompt. Until configured, `/deals-india` returns 503 and the mobile app labels its fallback CheapShark prices as international USD. Mobile deal search and the game detail offers currently remain international. The Worker caches India pages for five minutes and forwards the provider's deal URLs without replacing affiliate links. Attribution appears in the Deals screen.
+Paste the key only into Wrangler's private prompt. A missing key or upstream 401/403 selects the India RSS feed. Mobile deal search and the game detail offers currently remain international. The Worker caches India pages for five minutes and forwards the provider's deal URLs without replacing affiliate links. Attribution appears in the Deals screen.
+
+Use the **API key** from the registered app's IsThereAnyDeal settings, not its OAuth client ID or client secret. To verify the deployed feed without displaying prices, run `curl.exe -s -o NUL -w "%{http_code}" "https://gamepal-gif-search.thakurmithlesh988.workers.dev/deals-india?page=0"`. A `200` means it is ready; a successful RSS response also returns 200, so this check only verifies the feed. Replace the Worker secret with `wrangler secret put ITAD_API_KEY` and redeploy if needed. No Android rebuild is needed to change this Worker secret.
 
 This Worker accepts optional user-selected profile photos and animated GIF files. It verifies Firebase ID tokens before storing uploads in a private Cloudflare R2 bucket, then serves avatar files publicly by their random URL so signed-in friends can see them. Tenor search and its API key are no longer used.
 

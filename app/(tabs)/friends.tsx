@@ -1,3 +1,4 @@
+import { PingWheel } from "@/components/FriendPing";
 import { auth, db } from "@/lib/firebase";
 import { friendshipDocumentId } from "@/lib/social";
 import { createThemedStyles, themeColors, useAppTheme, useThemedAlert } from "@/lib/theme";
@@ -235,6 +236,7 @@ export default function Friends() {
           <Text style={styles.personUsername}>@{entry.username}</Text>
         </View>
       </Pressable>
+      <PingWheel uid={entry.uid} name={entry.displayName || entry.username} />
       <Pressable style={styles.smallButton} onPress={() => goToProfile(entry.uid)}><Text style={styles.smallButtonText}>View</Text></Pressable>
     </View>
   );

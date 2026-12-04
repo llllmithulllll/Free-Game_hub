@@ -3,6 +3,7 @@
 GamePal is a cross-platform game discovery and social library app built with Expo, React Native, TypeScript, and Expo Router. It runs on Android and as a responsive website. The web storefront uses a desktop game-store layout inspired by large PC game stores.
 
 For the project’s current status, implementation decisions, known issues, and handoff notes, read [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md) before changing code.
+For a short record of completed work and remaining checks, see [HISTORY.md](HISTORY.md).
 For a categorized list of changes on this branch, see [CHANGELOG.md](CHANGELOG.md).
 For a screen-by-screen navigation map and requirements for a safe visual redesign, see [UI_REDESIGN_SPEC.md](UI_REDESIGN_SPEC.md).
 
@@ -21,7 +22,9 @@ For a screen-by-screen navigation map and requirements for a safe visual redesig
 - Enable local notifications for friend requests and platform-filtered new giveaways. These checks currently run while the app is active.
 - Browse on mobile and desktop layouts. The web storefront includes subtle entry/hover/press animations and honors `prefers-reduced-motion`.
 - Mobile uses a floating tab dock, compact search-first Home, tactile cards, and a detail order of artwork, screenshots, library controls, description, and metadata. The desktop website retains its existing layout.
-- Browse mobile PC deals by Indian market when an optional IsThereAnyDeal Worker key is configured. Until then, deals are clearly labeled as international USD prices from CheapShark; mobile deal search still uses that international source.
+- Browse Indian PC offers by store or see eight distinct Top picks ranked by discount. The Worker uses IsThereAnyDeal’s India RSS feed when the API key is missing or rejected. Mobile title search and game-detail offers use CheapShark in USD. Deal alerts compare offers when the page refreshes.
+- Deal cards use provider artwork or an exact IGDB title match. A themed controller icon appears while a cover loads or when none is available.
+- Tap or hold Ping on an accepted friend’s card or profile to send a preset invitation. The recipient can reply or dismiss it. Device push is opt-in. Link a Discord DM once on the device to open that conversation directly.
 - Use the colored controller-only GamePal icon, without a wordmark, as the app mark; the selected navigation icon tilts slightly when its page is active.
 
 ## Stack and data sources
@@ -35,7 +38,7 @@ For a screen-by-screen navigation map and requirements for a safe visual redesig
 | User-uploaded avatars | Cloudflare Worker + R2 object storage |
 | Local preference/cache storage | AsyncStorage |
 | Game catalog and detail data | IGDB API |
-| Regional PC deals | IsThereAnyDeal API through Cloudflare Worker (optional); CheapShark USD fallback |
+| Regional PC deals | IsThereAnyDeal API or India RSS via Cloudflare Worker, with CheapShark for international offers |
 | Free offers | GamerPower API |
 | PC FPS compatibility data | FPSHQ API |
 | Motion | React Native Reanimated and web CSS |

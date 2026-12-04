@@ -1,3 +1,4 @@
+import { PingNotice } from "@/components/FriendPing";
 import { auth, db } from "@/lib/firebase";
 import { ThemeProvider, useAppTheme } from "@/lib/theme";
 import GamePalLoader from "../components/GamePalLoader";
@@ -206,6 +207,7 @@ function RootNavigator() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
         <StatusBar style={colors.statusBar} />
+        <PingNotice />
         <Stack screenOptions={{
           headerShown: false,
           animation: "slide_from_right",
@@ -216,3 +218,4 @@ function RootNavigator() {
     </GestureHandlerRootView>
   );
 }
+

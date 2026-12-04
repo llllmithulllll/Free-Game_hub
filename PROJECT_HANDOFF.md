@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-04
 **Workspace:** `E:\project\app`  
-**Current branch:** `codex/next-feature`
+**Current branch:** `codex/deals-and-friend-pings`
 **Audience:** A future AI assistant or developer continuing this project
 
 Read this document and `README.md` before editing. This file records the product context, recent implementation work, known failures, and what still needs verification. It intentionally excludes `.env` contents and all API/Firebase values.
@@ -35,7 +35,14 @@ Core product areas:
 - Avatar upload uses the deployed Worker URL as a fallback when `EXPO_PUBLIC_AVATAR_API_URL` is unset. A different Worker endpoint can override it; no secret is required for this public URL. The Worker and R2 bucket still must be live for uploads to succeed.
 - Firestore rules for private PC specs, library giveaway types, optional avatar URLs/keys, and social access are maintained in `firestore.rules`.
 
-The current Worker is deployed for IGDB catalog and mobile trending games. Avatar uploads still require an R2 bucket and its binding, which the owner has avoided because of billing. India regional deals are coded but require a separate IsThereAnyDeal API key stored with Wrangler. No complete Android release build or Firebase Console rules publish was completed by the assistant.
+The current Worker is deployed for IGDB catalog and mobile trending games. Avatar uploads still require an R2 bucket and its binding, which the owner has avoided because of billing. The deployed India RSS fallback returned 30 INR offers when the API rejected the configured key. No complete Android release build or Firebase Console rules publish was completed by the assistant.
+
+### December 4 handoff
+
+- **Deals.** Start with `app/(tabs)/deals.tsx` and `gif-worker/src/rss-deals.js`. The API returned 403 (“Invalid or expired api key”) in a direct test. RSS provides INR offers without a key. Top picks use discounts and store priority rather than popularity data. `components/DealArtwork.tsx` caches exact IGDB cover matches and limits concurrent lookups to two.
+- **Friends.** `components/FriendPing.tsx` renders the invitation wheel and incoming prompt. Firestore keeps the latest ping per sender under `users/{recipient}/pings/{sender}`. Keep preset array indices stable for existing records. The Worker verifies Firebase auth and the saved ping before sending through Expo. Device registrations and delivery deduplication use D1 (`gif-worker/pings.sql`). Discord DM shortcuts are saved per account and friend on the device.
+- **Reviews.** Friend profiles query the reviews collection group by userId. Deploy both `firestore.rules` and `firestore.indexes.json`. The deployed ascending group index was still building at the last check. Reopen the profile after it is ready.
+- **Next verification.** Test the ping and reply with two accepted accounts, then verify background notification delivery on Android with FCM configured. Check the deal cards on an emulator, including a missing cover. A release APK containing this checkpoint has not been verified. See [HISTORY.md](HISTORY.md) for the short timeline.
 
 ### Latest mobile redesign
 
@@ -44,7 +51,7 @@ The current Worker is deployed for IGDB catalog and mobile trending games. Avata
 - Mobile tabs use a floating dock while retaining the existing theme-specific console icon and swipe navigation. Profile moves My Games to a prominent wide card; Giveaways, Deals, Friends, Login, Signup, Preferences, My Games, and game details have mobile styling updates.
 - Game details show artwork and screenshots before library controls, description, and metadata/publisher information. The first-time profile screen has **Skip setup**: it writes safe empty preferences and opens the app. The saved preference document also prevents a skipped account from being forced through setup on another device. No date of birth means the sexual-content filter stays on. Friends may generate a fallback username when opened; users can set their own in Edit Profile. Preferences has **Skip for now** and PC setup already has **Later**.
 - Google basic sign-in does not provide date of birth. Google's People API needs a separate birthday scope and consent, and can return partial dates, so the app continues to request DOB directly for age filtering.
-- The Worker `/catalog?trending=1` endpoint uses IGDB's daily Visits popularity primitive and was deployed and observed returning 75 games on 2026-12-04. `/deals-india` uses IsThereAnyDeal `country=IN` after `ITAD_API_KEY` is set as a Worker secret; until then the mobile Deals tab falls back to CheapShark USD and labels the source. Search and per-game detail deals still use international USD offers.
+- The Worker `/catalog?trending=1` endpoint uses IGDB's daily Visits popularity primitive and was deployed and observed returning 75 games on 2026-12-04. `/deals-india` uses IsThereAnyDeal `country=IN` after `ITAD_API_KEY` is set as a Worker secret; missing or rejected credentials use the India RSS feed. Mobile browse falls back to CheapShark USD if the regional request fails. Search and per-game detail deals still use international USD offers.
 
 ## 3. Current repository and secrets
 

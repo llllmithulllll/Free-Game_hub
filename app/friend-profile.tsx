@@ -1,3 +1,5 @@
+import { DiscordShortcut } from "@/components/DiscordShortcut";
+import { PingWheel } from "@/components/FriendPing";
 import { isSexualContentGame, shouldFilterSexualContent } from "@/lib/content-filter";
 import GamePalLoader from "@/components/GamePalLoader";
 import ProfileAvatar from "@/components/ProfileAvatar";
@@ -9,7 +11,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { collection, collectionGroup, doc, getDoc, getDocs, limit, query, where } from "firebase/firestore";
 import { useEffect, useState } from "react";
-import { Linking, Pressable, Share, Text, View } from "react-native";
+import { Alert, Platform, Linking, Pressable, Share, Text, View } from "react-native";
 
 export default function FriendProfile() {
   useAppTheme();
@@ -53,12 +55,15 @@ export default function FriendProfile() {
           getDoc(doc(db, "users", viewer.uid, "preferences", "data")),
         ] as const);
         const [gameResult, reviewResult, linksResult, viewerProfileResult, viewerPreferencesResult] = results;
-        const denied = results.some((result) => result.status === "rejected" && (result.reason as any)?.code === "permission-denied");
-        if (denied) {
-          setLoadNotice("Your friend link is accepted, but Firestore blocked part of the profile. Publish the latest firestore.rules file in Firebase Console, then reopen this profile.");
-        } else if (results.some((result) => result.status === "rejected")) {
-          setLoadNotice("Some profile details could not load. Check your connection and reopen this profile.");
-        }
+        const sections = ["Game library", "Reviews", "Contact links", "Your profile", "Content preferences"];
+        const notices = results.flatMap((result, i) => {
+          if (result.status === "fulfilled") return [];
+          const code = result.reason?.code;
+          if (code === "permission-denied") return [sections[i] + ": access denied."];
+          if (code === "failed-precondition" && i === 1) return ["Reviews: check that the reviews.userId collection group index is ready."];
+          return [sections[i] + ": temporarily unavailable."];
+        });
+        setLoadNotice(notices.join(" "));
         const gameSnap = gameResult.status === "fulfilled" ? gameResult.value : null;
         const reviewSnap = reviewResult.status === "fulfilled" ? reviewResult.value : null;
         const linksSnap = linksResult.status === "fulfilled" ? linksResult.value : null;
@@ -111,14 +116,6 @@ export default function FriendProfile() {
     <Text style={styles.loadError}>{loadError || "Profile unavailable."}</Text>
   </View>;
 
-  const openDiscord = async () => {
-    if (links.discordUserId) {
-      await Linking.openURL(`https://discord.com/users/${links.discordUserId}`);
-    } else if (links.discordHandle) {
-      await Share.share({ message: `Discord username: ${links.discordHandle}` });
-    }
-  };
-
   return (
     <Animated.ScrollView
       style={styles.screen}
@@ -129,19 +126,14 @@ export default function FriendProfile() {
       <View style={styles.header}>
         <ProfileAvatar uri={profile.avatarUrl} size={58} iconColor={themeColors.onAccent} backgroundColor={themeColors.accent} />
         <View style={{ flex: 1 }}><Text style={styles.name}>{profile.displayName}</Text><Text style={styles.username}>@{profile.username}</Text></View>
+        <PingWheel uid={uid} name={profile.displayName || profile.username} />
         <View style={styles.friendBadge}><Ionicons name="people" size={14} color={themeColors.onAccent} /><Text style={styles.friendBadgeText}>Friends</Text></View>
       </View>
       {!!loadNotice && <View style={styles.loadNotice}><Ionicons name="information-circle-outline" size={19} color={themeColors.accentText} /><Text style={styles.loadNoticeText}>{loadNotice}</Text></View>}
 
       <Text style={styles.section}>CONTACT</Text>
       <View style={styles.contactCard}>
-        {links.discordHandle || links.discordUserId ? (
-          <Pressable style={styles.contactButton} onPress={openDiscord}>
-            <Ionicons name="chatbubbles-outline" size={19} color={themeColors.accentText} />
-            <Text style={styles.contactText}>Discord {links.discordHandle ? `· ${links.discordHandle}` : ""}</Text>
-            <Ionicons name="open-outline" size={16} color={themeColors.muted} />
-          </Pressable>
-        ) : <Text style={styles.dim}>No Discord contact added.</Text>}
+        <DiscordShortcut uid={uid} id={links.discordUserId} handle={links.discordHandle} />
         {links.signalLink ? (
           <Pressable style={styles.contactButton} onPress={() => Linking.openURL(links.signalLink)}>
             <Ionicons name="shield-checkmark-outline" size={19} color={themeColors.accentText} />

@@ -53,3 +53,6 @@ local.properties
 
 # Cloudflare Worker build cache
 .wrangler/
+
+# Firebase CLI diagnostics can contain local account and request metadata
+firebase-debug*.log

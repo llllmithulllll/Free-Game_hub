@@ -4,9 +4,16 @@ compatibility_date = "2026-11-19"
 workers_dev = true
 
 [vars]
+FIREBASE_PROJECT_ID = "gamehub-1322d"
 ALLOWED_ORIGINS = "http://localhost:8081,http://127.0.0.1:8081"
 
 # Optional profile uploads require an R2 subscription. Catalog search works without it.
 # [[r2_buckets]]
 # binding = "AVATARS"
 # bucket_name = "gamepal-avatars"
+
+[[d1_databases]]
+binding = "PING_DB"
+database_name = "gamepal-ping-alerts"
+database_id = "b89a7552-2cfa-4a31-b9a3-7a8ebd97af83"
+
