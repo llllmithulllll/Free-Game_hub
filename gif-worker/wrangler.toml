@@ -17,3 +17,7 @@ binding = "PING_DB"
 database_name = "gamepal-ping-alerts"
 database_id = "b89a7552-2cfa-4a31-b9a3-7a8ebd97af83"
 
+
+[[kv_namespaces]]
+binding = "AVATAR_FILES"
+id = "053cc5aa2be7468399d3b787a6edc75d"

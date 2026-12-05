@@ -119,10 +119,17 @@ export default {
     if (request.method === "GET" && path === "/catalog") return catalog(url, env, ctx, json, origin);
     if (request.method === "GET" && path === "/deals-india") return indiaDeals(url, env, ctx, json, origin);
     if (request.method === "GET" && path.startsWith("/avatar/")) {
-      if (!env.AVATARS) return json({ error: "Avatar storage is not configured." }, 503, origin);
+      if (!env.AVATARS && !env.AVATAR_FILES) return json({ error: "Avatar storage is not configured." }, 503, origin);
       const key = path.slice("/avatar/".length);
       if (!safeAvatarKey(key)) return json({ error: "Invalid avatar path." }, 400, origin);
-      const object = await env.AVATARS.get(key);
+      if (env.AVATAR_FILES) {
+        const file = await env.AVATAR_FILES.getWithMetadata(key, "stream");
+        if (file.value) return response(file.value, 200, origin, {
+          "content-type": file.metadata.contentType,
+          "cache-control": "public, max-age=31536000, immutable",
+        });
+      }
+      const object = await env.AVATARS?.get(key);
       if (!object) return json({ error: "Avatar not found." }, 404, origin);
       return response(object.body, 200, origin, {
         "content-type": object.httpMetadata?.contentType || "application/octet-stream",
@@ -135,7 +142,7 @@ export default {
     const uid = await verifyFirebaseUser(request, env.FIREBASE_PROJECT_ID);
     if (!uid) return json({ error: "Sign-in required." }, 401, origin);
     if (request.method === "POST" && ["/ping-device","/ping-send"].includes(path)) return pushPing(request,env,uid,path,json,origin);
-    if (!env.AVATARS) return json({ error: "Avatar storage is not configured." }, 503, origin);
+    if (!env.AVATARS && !env.AVATAR_FILES) return json({ error: "Avatar storage is not configured." }, 503, origin);
 
     if (request.method === "POST" && path === "/upload") {
       const declaredSize = Number(request.headers.get("content-length") || 0);
@@ -146,7 +153,8 @@ export default {
       const declaredType = (request.headers.get("content-type") || "").split(";")[0].toLowerCase();
       if (!type || declaredType !== type.mime) return json({ error: "Only valid JPEG, PNG, WebP, and GIF files are supported." }, 415, origin);
       const key = `${uid}/${crypto.randomUUID()}.${type.extension}`;
-      await env.AVATARS.put(key, bytes, {
+      if (env.AVATAR_FILES) await env.AVATAR_FILES.put(key, bytes, { metadata: { contentType: type.mime } });
+      else await env.AVATARS.put(key, bytes, {
         httpMetadata: { contentType: type.mime, cacheControl: "public, max-age=31536000, immutable" },
         customMetadata: { ownerUid: uid },
       });
@@ -158,11 +166,10 @@ export default {
       try { data = await request.json(); } catch { return json({ error: "Invalid JSON." }, 400, origin); }
       const key = data?.key;
       if (!safeAvatarKey(key) || !key.startsWith(`${uid}/`)) return json({ error: "Invalid avatar key." }, 400, origin);
-      await env.AVATARS.delete(key);
+      await Promise.all([env.AVATAR_FILES?.delete(key), env.AVATARS?.delete(key)]);
       return json({ ok: true }, 200, origin);
     }
 
     return json({ error: "Unknown endpoint." }, 404, origin);
   },
 };
-
