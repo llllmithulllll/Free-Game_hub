@@ -1,6 +1,7 @@
+import { useIsFocused } from "@react-navigation/native";
 import { AccentTheme, useAppTheme } from "@/lib/theme";
 import { FontAwesome5, Fontisto, MaterialCommunityIcons } from "@expo/vector-icons";
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
+import Animated, { cancelAnimation, Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 import { useEffect } from "react";
 import { View } from "react-native";
 
@@ -23,6 +24,7 @@ function FloatingLogo({ item, theme, color, reducedMotion }: { item: (typeof DEC
       return;
     }
     progress.value = withRepeat(withTiming(1, { duration: item.duration, easing: Easing.inOut(Easing.sin) }), -1, true);
+    return () => cancelAnimation(progress);
   }, [item.duration, progress, reducedMotion]);
   const animation = useAnimatedStyle(() => ({
     opacity: 0.065 + progress.value * 0.085,
@@ -50,11 +52,11 @@ function FloatingLogo({ item, theme, color, reducedMotion }: { item: (typeof DEC
 /** Low-contrast, slow-moving game-platform marks for the open background areas. */
 export default function GamingBackdrop() {
   const { colors, accentTheme } = useAppTheme();
+  const focused = useIsFocused();
   const reducedMotion = useReducedMotion();
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, overflow: "hidden" }}>
-      {DECORATIONS.map((item, index) => <FloatingLogo key={`${accentTheme}-${index}`} item={item} theme={accentTheme} color={colors.accentText} reducedMotion={!!reducedMotion} />)}
+      {DECORATIONS.map((item, index) => <FloatingLogo key={`${accentTheme}-${index}`} item={item} theme={accentTheme} color={colors.accentText} reducedMotion={!!reducedMotion || !focused} />)}
     </View>
   );
 }
-

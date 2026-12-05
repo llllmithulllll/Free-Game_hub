@@ -4,8 +4,11 @@ import { getGameDeals, getIndiaDeals, type GameDeal } from "@/lib/game-deals";
 import { useAppTheme } from "@/lib/theme";
 import { Ionicons } from "@expo/vector-icons";
 import DealArtwork from "@/components/DealArtwork";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, FlatList, Linking, Platform, Pressable, Text, TextInput, View } from "react-native";
+
+const preferred = ["Steam", "GOG", "Epic Games Store", "Humble Store", "Fanatical", "GreenManGaming"];
+const priority = (name: string) => preferred.includes(name) ? preferred.indexOf(name) : preferred.length;
 
 export default function Deals() {
   const { colors } = useAppTheme();
@@ -19,21 +22,28 @@ export default function Deals() {
   const [source, setSource] = useState<"india" | "global">("global");
   const [store, setStore] = useState("");
   const [alerts, setAlerts] = useState(false);
-  const preferred = ["Steam", "GOG", "Epic Games Store", "Humble Store", "Fanatical", "GreenManGaming"];
-  const priority = (name: string) => preferred.includes(name) ? preferred.indexOf(name) : preferred.length;
-  const stores = [...new Set(deals.map(row => row.store))].sort((a,b) => priority(a)-priority(b) || a.localeCompare(b));
-  const ranked = deals.filter(row => !store || row.store === store).sort((a,b) => {
-    const q = query.trim().toLowerCase();
-    const match = (title: string) => q && title.toLowerCase() === q ? 2 : q && title.toLowerCase().startsWith(q) ? 1 : 0;
-    return match(b.title)-match(a.title) || b.savings-a.savings || priority(a.store)-priority(b.store);
-  });
-  const seenTitles = new Set<string>();
-  const visible = store ? ranked : ranked.filter(row => {
-    const title = row.title.toLowerCase();
-    if (seenTitles.has(title)) return false;
-    seenTitles.add(title);
-    return true;
-  }).slice(0, 8);
+  const stores = useMemo(() => [...new Set(deals.map(row => row.store))].sort((a,b) => priority(a)-priority(b) || a.localeCompare(b)), [deals]);
+  const visible = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    const relevance = (title: string) => {
+      if (!term) return 0;
+      const normalized = title.toLowerCase();
+      return normalized === term ? 2 : Number(normalized.startsWith(term));
+    };
+    const ranked = deals.filter(row => !store || row.store === store).sort((a, b) =>
+      relevance(b.title) - relevance(a.title) || b.savings - a.savings || priority(a.store) - priority(b.store));
+    if (store) return ranked;
+    const picks: GameDeal[] = [];
+    const titles = new Set<string>();
+    for (const row of ranked) {
+      const title = row.title.toLowerCase();
+      if (titles.has(title)) continue;
+      titles.add(title);
+      picks.push(row);
+      if (picks.length === 8) break;
+    }
+    return picks;
+  }, [deals, store, query]);
   useEffect(() => { void AsyncStorage.getItem("deals.alerts").then(v => setAlerts(v === "on")).catch(() => {}); }, []);
   const toggleAlerts = async () => {
     if (!alerts && !await requestLocalNotificationPermission()) {
@@ -66,7 +76,11 @@ export default function Deals() {
       }
       if (id !== requestId.current) return;
       setSource(nextSource);
-      setDeals(current => replace ? rows : [...current, ...rows.filter(row => !current.some(existing => existing.url === row.url))]);
+      setDeals(current => {
+        if (replace) return rows;
+        const existing = new Set(current.map(row => row.url));
+        return [...current, ...rows.filter(row => !existing.has(row.url))];
+      });
       if (alerts && !search && nextPage === 0 && nextSource === "india" && rows.length) {
         const seen: string[] = JSON.parse(await AsyncStorage.getItem("deals.seen") || "[]");
         const key = (row: GameDeal) => JSON.stringify([row.url,row.price]);

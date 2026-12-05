@@ -1,3 +1,4 @@
+import { useIsFocused } from "@react-navigation/native";
 import { auth, db } from "@/lib/firebase";
 import { createThemedStyles, themeColors, useAppTheme, useThemedAlert } from "@/lib/theme";
 import { Ionicons } from "@expo/vector-icons";
@@ -15,7 +16,7 @@ import Animated, { FadeIn, FadeInUp, ReduceMotion } from "react-native-reanimate
 
 import {
   doc,
-  getDoc,
+
   onSnapshot,
   serverTimestamp,
   setDoc,
@@ -23,6 +24,7 @@ import {
 
 import React, {
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -144,6 +146,7 @@ export default function Home() {
   const [filterVisible, setFilterVisible] = useState(false);
   const [mobileShelf, setMobileShelf] = useState("All");
   const [trendingGames, setTrendingGames] = useState<any[]>([]);
+  const focused = useIsFocused();
   const [featuredIndex, setFeaturedIndex] = useState(0);
 
   // ==========================================================
@@ -189,10 +192,10 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (Platform.OS === "web" || trendingGames.length < 2) return;
+    if (!focused || Platform.OS === "web" || trendingGames.length < 2) return;
     const timer = setInterval(() => setFeaturedIndex((index) => index + 1), 7000);
     return () => clearInterval(timer);
-  }, [trendingGames.length]);
+  }, [focused, trendingGames.length]);
 
   useEffect(() => {
     const user = auth.currentUser;
@@ -252,30 +255,6 @@ export default function Home() {
     // Start the catalog request before waiting on profile/preferences reads.
     void fetchGames(1, true);
 
-    const user = auth.currentUser;
-    if (user) {
-      try {
-        const [profileSnap, preferencesSnap] = await Promise.all([
-          getDoc(doc(db, "users", user.uid)),
-          getDoc(doc(db, "users", user.uid, "preferences", "data")),
-        ]);
-        const profile = profileSnap.exists() ? profileSnap.data() : {};
-        const preferences = preferencesSnap.exists() ? preferencesSnap.data() : {};
-        const categories = preferences.categories || [];
-        const filter = shouldFilterSexualContent(profile.dateOfBirth, preferences.sexualContentFilter);
-        preferredCategoriesRef.current = categories;
-        filterSexualContentRef.current = filter;
-        const games = allGamesRef.current;
-        if (games.length) {
-          const personalized = randomizeGames(games, categories, discoveryState.current);
-          allGamesRef.current = personalized;
-          setAllGames(personalized);
-          setFilteredGames(filter ? personalized.filter((game: any) => !isSexualContentGame(game)) : personalized);
-        }
-      } catch (error) {
-        console.error("Content preference load error; using safe filter defaults:", error);
-      }
-    }
   };
 
   // ==========================================================
@@ -1070,50 +1049,57 @@ export default function Home() {
     selectedTypes.length;
 
   const mobileShelves = ["All", "PC", "PlayStation", "Xbox", "Nintendo"];
-  const shelfGames = !isWeb && mobileShelf !== "All"
+  const shelfGames = useMemo(() => !isWeb && mobileShelf !== "All"
     ? filteredGames.filter((game) => getNameList(game.platforms).some((platform) =>
         platform.toLowerCase().includes(mobileShelf.toLowerCase()) ||
         (mobileShelf === "PC" && /\b(pc|windows|linux|mac)\b/i.test(platform)) ||
         (mobileShelf === "Nintendo" && /switch/i.test(platform))
       ))
-    : filteredGames;
-  const trendingShelf = !isWeb ? trendingGames.filter((game) =>
-    (!filterSexualContentRef.current || !isSexualContentGame(game)) &&
+    : filteredGames, [filteredGames, isWeb, mobileShelf]);
+  const hideMature = filterSexualContentRef.current;
+  const trendingShelf = useMemo(() => !isWeb ? trendingGames.filter((game) =>
+    (!hideMature || !isSexualContentGame(game)) &&
     (mobileShelf === "All" || getNameList(game.platforms).some((platform) =>
       platform.toLowerCase().includes(mobileShelf.toLowerCase()) ||
       (mobileShelf === "PC" && /\b(pc|windows|linux|mac)\b/i.test(platform)) ||
       (mobileShelf === "Nintendo" && /switch/i.test(platform))
-    ))) : [];
+    ))) : [], [trendingGames, isWeb, mobileShelf, hideMature]);
   const featuredGame = (trendingShelf.length ? trendingShelf[featuredIndex % trendingShelf.length] : shelfGames[0]) || null;
   const isStorefront = !search.trim() && activeFilterCount === 0;
-  const storefrontGames = shelfGames.filter((game) => String(game.id) !== String(featuredGame?.id));
-  const extraGenres = [...new Set(storefrontGames.flatMap(getGameGenres))].filter((genre) =>
-    !STOREFRONT_GENRES.some((knownGenre) => knownGenre.toLowerCase() === genre.toLowerCase()) &&
-    storefrontGames.filter((game) => getGameGenres(game).some((name) => name.toLowerCase() === genre.toLowerCase())).length > 1
-  );
-  const sectionGenres = [...STOREFRONT_GENRES, ...extraGenres];
-  const sectionBuckets = new Map(sectionGenres.map((genre) => [genre, [] as any[]]));
-  const uncategorizedGames: any[] = [];
-  const assignedGameIds = new Set<string>();
-  for (const game of storefrontGames) {
-    if (assignedGameIds.has(String(game.id))) continue;
-    assignedGameIds.add(String(game.id));
-    const matches = sectionGenres.filter((genre) => getGameGenres(game).some((name) =>
-      name.toLowerCase() === genre.toLowerCase() || name.toLowerCase().includes(genre.toLowerCase())
-    ));
-    if (!matches.length) {
-      uncategorizedGames.push(game);
-      continue;
+  const featuredId = featuredGame?.id;
+  const storeSections = useMemo(() => {
+    if (!isStorefront) return [];
+    const entries = shelfGames.filter(game => String(game.id) !== String(featuredId)).map(game => ({
+      game, genres: getGameGenres(game),
+    }));
+    const counts = new Map<string, number>();
+    const labels = new Set<string>();
+    for (const { genres } of entries) {
+      genres.forEach(genre => labels.add(genre));
+      for (const genre of new Set(genres.map(name => name.toLowerCase()))) {
+        counts.set(genre, (counts.get(genre) || 0) + 1);
+      }
     }
-    const destination = matches.reduce((best, genre) =>
-      (sectionBuckets.get(genre)?.length ?? 0) < (sectionBuckets.get(best)?.length ?? 0) ? genre : best
-    );
-    sectionBuckets.get(destination)!.push(game);
-  }
-  const storeSections = sectionGenres.map((genre) => ({ genre, games: sectionBuckets.get(genre)! }))
-    .filter((section) => section.games.length > 0);
-  if (uncategorizedGames.length > 0) storeSections.push({ genre: "More to explore", games: uncategorizedGames });
-
+    const known = new Set(STOREFRONT_GENRES.map(name => name.toLowerCase()));
+    const extras = [...labels].filter(name => !known.has(name.toLowerCase()) && counts.get(name.toLowerCase())! > 1);
+    const sections = [...STOREFRONT_GENRES, ...extras].map(genre => ({ genre, key: genre.toLowerCase(), games: [] as any[] }));
+    const other = { genre: "More to explore", key: "", games: [] as any[] };
+    const assigned = new Set<string>();
+    for (const { game, genres } of entries) {
+      const id = String(game.id);
+      if (assigned.has(id)) continue;
+      assigned.add(id);
+      const names = genres.map(name => name.toLowerCase());
+      let destination: typeof other | undefined;
+      for (const section of sections) {
+        if ((!destination || section.games.length < destination.games.length) && names.some(name => name.includes(section.key))) {
+          destination = section;
+        }
+      }
+      (destination || other).games.push(game);
+    }
+    return sections.concat(other).filter(section => section.games.length);
+  }, [shelfGames, featuredId, isStorefront]);
   const showAllByGenre = (genre: string) => {
     setSearch("");
     setSearchResults([]);
@@ -1320,6 +1306,24 @@ export default function Home() {
                   </Pressable>
                 )}
               </View>
+              {!isWeb && section.games.length > 6 ? (
+                <FlatList
+                  horizontal
+                  nestedScrollEnabled
+                  data={section.games}
+                  style={styles.carousel}
+                  contentContainerStyle={{ paddingBottom: 8 }}
+                  showsHorizontalScrollIndicator={false}
+                  initialNumToRender={4}
+                  maxToRenderPerBatch={4}
+                  windowSize={5}
+                  keyExtractor={game => String(game.id)}
+                  getItemLayout={(_, index) => ({ length: cardWidth + 12, offset: index * (cardWidth + 12), index })}
+                  renderItem={({ item, index }) => (
+                    <View style={{ width: cardWidth, marginRight: 12 }}>{renderGameItem({ item, index })}</View>
+                  )}
+                />
+              ) : (
               <ScrollView
                 horizontal
                 nestedScrollEnabled
@@ -1333,6 +1337,7 @@ export default function Home() {
                   </View>
                 ))}
               </ScrollView>
+              )}
             </View>
           ))}
         </ScrollView>
