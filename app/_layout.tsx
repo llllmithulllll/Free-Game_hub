@@ -50,7 +50,20 @@ function RootNavigator() {
 
     const openNotificationRoute = (notification: Notifications.Notification) => {
       const url = notification.request.content.data?.url;
-      if (typeof url === "string") router.push(url as never);
+      switch (url) {
+        case "/friends":
+        case "/(tabs)/friends":
+          router.push("/(tabs)/friends");
+          break;
+        case "/free_now":
+        case "/(tabs)/free_now":
+          router.push("/(tabs)/free_now");
+          break;
+        case "/deals":
+        case "/(tabs)/deals":
+          router.push("/(tabs)/deals");
+          break;
+      }
     };
     const lastResponse = Notifications.getLastNotificationResponse();
     if (lastResponse?.notification) openNotificationRoute(lastResponse.notification);
@@ -218,4 +231,3 @@ function RootNavigator() {
     </GestureHandlerRootView>
   );
 }
-

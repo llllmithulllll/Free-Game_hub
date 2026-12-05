@@ -265,7 +265,8 @@ service cloud.firestore {
           && (request.resource.data.replyTo == '' || (
             request.resource.data.replyTo.matches('^[0-9]{13}$')
             && exists(/databases/$(database)/documents/users/$(sender)/pings/$(userId))
-            && get(/databases/$(database)/documents/users/$(sender)/pings/$(userId)).data.replyTo == ''))
+            && get(/databases/$(database)/documents/users/$(sender)/pings/$(userId)).data.replyTo == ''
+            && int(request.resource.data.replyTo) == get(/databases/$(database)/documents/users/$(sender)/pings/$(userId)).data.sentAt.toMillis()))
           && request.resource.data.sentAt == request.time
           && (resource == null || request.time >= resource.data.sentAt + duration.value(15, 's'));
       }

@@ -61,7 +61,7 @@ export function PingNotice() {
     if (busy) return;
     setBusy(true);
     try {
-      if (reply !== undefined) await sendPing(ping.sender,reply,ping.stamp);
+      if (reply !== undefined) await sendPing(ping.sender,reply,String(Math.floor(Number(ping.stamp))));
       const ref = doc(db,"users",uid,"pings",ping.sender);
       await runTransaction(db, async tx => {
         const current = await tx.get(ref);

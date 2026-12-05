@@ -1,8 +1,8 @@
-export async function pushPing(request, env, uid, path, json, origin) {
+export async function pushPing(request, env, uid, path, json, origin, body) {
   const answer = (message,status) => json({message},status,origin);
-  const body = await request.json().catch(() => ({}));
+
   if (path === "/ping-device") {
-    if (!/^Expo(nent)?PushToken\[[a-zA-Z0-9_-]{8,160}\]$/.test(body.token)) return answer("Invalid device",400);
+    if (typeof body.token !== "string" || !/^Expo(nent)?PushToken\[[a-zA-Z0-9_-]{8,160}\]$/.test(body.token)) return answer("Invalid device",400);
     await env.PING_DB.prepare("INSERT INTO devices(token,uid) VALUES(?,?) ON CONFLICT(token) DO UPDATE SET uid=excluded.uid").bind(body.token,uid).run();
     return answer("Registered",200);
   }

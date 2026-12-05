@@ -83,7 +83,7 @@ function safeAvatarKey(key) {
   return typeof key === "string" && /^[A-Za-z0-9_-]{1,128}\/[a-f0-9-]{36}\.(jpg|png|gif|webp)$/.test(key);
 }
 
-async function readLimitedBody(request) {
+async function readLimitedBody(request, limit = MAX_AVATAR_BYTES) {
   if (!request.body) return new Uint8Array();
   const reader = request.body.getReader();
   const chunks = [];
@@ -92,7 +92,7 @@ async function readLimitedBody(request) {
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > MAX_AVATAR_BYTES) {
+    if (total > limit) {
       await reader.cancel();
       return null;
     }
@@ -141,7 +141,15 @@ export default {
     if (!env.FIREBASE_PROJECT_ID) return json({ error: "Avatar service is not configured." }, 503, origin);
     const uid = await verifyFirebaseUser(request, env.FIREBASE_PROJECT_ID);
     if (!uid) return json({ error: "Sign-in required." }, 401, origin);
-    if (request.method === "POST" && ["/ping-device","/ping-send"].includes(path)) return pushPing(request,env,uid,path,json,origin);
+    let data;
+    if (request.method === "POST" && ["/ping-device", "/ping-send", "/delete"].includes(path)) {
+      const bytes = await readLimitedBody(request, 4096);
+      if (!bytes) return json({ error: "Request too large." }, 413, origin);
+      try { data = JSON.parse(new TextDecoder().decode(bytes)); }
+      catch { return json({ error: "Invalid JSON." }, 400, origin); }
+      if (!data || typeof data !== "object" || Array.isArray(data)) return json({ error: "Expected an object." }, 400, origin);
+      if (path !== "/delete") return pushPing(request, env, uid, path, json, origin, data);
+    }
     if (!env.AVATARS && !env.AVATAR_FILES) return json({ error: "Avatar storage is not configured." }, 503, origin);
 
     if (request.method === "POST" && path === "/upload") {
@@ -162,8 +170,6 @@ export default {
     }
 
     if (request.method === "POST" && path === "/delete") {
-      let data;
-      try { data = await request.json(); } catch { return json({ error: "Invalid JSON." }, 400, origin); }
       const key = data?.key;
       if (!safeAvatarKey(key) || !key.startsWith(`${uid}/`)) return json({ error: "Invalid avatar key." }, 400, origin);
       await Promise.all([env.AVATAR_FILES?.delete(key), env.AVATARS?.delete(key)]);
