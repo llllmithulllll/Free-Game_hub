@@ -134,7 +134,7 @@ export default function Home() {
 
   const [filteredGames, setFilteredGames] = useState<any[]>([]);
 
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [hasMoreGames, setHasMoreGames] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -181,7 +181,18 @@ export default function Home() {
   useEffect(() => {
     initializeData();
     if (Platform.OS !== "web") {
-      trendingCatalog().then(setTrendingGames).catch((error) => console.warn("Trending games unavailable:", error));
+      let refreshed = false;
+      const key = "@igdb_trending_v1";
+      void AsyncStorage.getItem(key).then(value => {
+        if (!value || refreshed) return;
+        const cached = JSON.parse(value);
+        if (Array.isArray(cached.games) && Date.now() - cached.time < 3600000) setTrendingGames(cached.games);
+      }).catch(() => {});
+      void trendingCatalog().then(games => {
+        refreshed = true;
+        setTrendingGames(games);
+        void AsyncStorage.setItem(key, JSON.stringify({ time: Date.now(), games })).catch(() => {});
+      }).catch(() => console.warn("Trending games unavailable"));
     }
 
     return () => {
@@ -204,10 +215,13 @@ export default function Home() {
     let preferences: any = {};
     const refreshPersonalization = () => {
       const filter = shouldFilterSexualContent(profile.dateOfBirth, preferences.sexualContentFilter);
+      const categories = preferences.categories || [];
+      const changed = JSON.stringify(categories) !== JSON.stringify(preferredCategoriesRef.current);
+      if (!changed && filter === filterSexualContentRef.current) return;
       filterSexualContentRef.current = filter;
-      preferredCategoriesRef.current = preferences.categories || [];
+      preferredCategoriesRef.current = categories;
       setContentFilterRevision((revision) => revision + 1);
-      const randomized = randomizeGames(allGamesRef.current, preferredCategoriesRef.current, discoveryState.current);
+      const randomized = changed ? randomizeGames(allGamesRef.current, categories, discoveryState.current) : allGamesRef.current;
       allGamesRef.current = randomized;
       setAllGames(randomized);
       setFilteredGames(filter ? randomized.filter((game: any) => !isSexualContentGame(game)) : randomized);
@@ -402,12 +416,8 @@ export default function Home() {
           100
         );
 
-      await AsyncStorage.setItem(
-        CACHE_KEY,
-        JSON.stringify(
-          cache
-        )
-      );
+      void AsyncStorage.setItem(CACHE_KEY, JSON.stringify(cache))
+        .catch(() => console.warn("Could not cache games"));
 
     } catch (error) {
       setCatalogError(error instanceof Error ? error.message : "Could not load the game catalog. Check your connection and IGDB API settings.");
@@ -1284,7 +1294,12 @@ export default function Home() {
           {featuredGame && renderFeaturedHero()}
           {!featuredGame && (
             <View style={styles.emptyContainer}>
-              {loading ? <GamePalLoader size={100} label="Loading games" fullScreen={false} /> : <Text style={styles.emptyText}>{catalogError || "No games are available right now."}</Text>}
+              {loading ? <GamePalLoader size={100} label="Loading games" fullScreen={false} /> : <>
+                <Text style={styles.emptyText}>{catalogError ? "Couldn’t load games. Check your connection." : "No games are available right now."}</Text>
+                <Pressable onPress={() => void fetchGames(1, true)} style={{ padding: 14, backgroundColor: colors.accentSurface, borderRadius: 14 }}>
+                  <Text style={{ color: colors.accentText, fontWeight: "700" }}>Try again</Text>
+                </Pressable>
+              </>}
             </View>
           )}
           {featuredGame && storeSections.length === 0 && (

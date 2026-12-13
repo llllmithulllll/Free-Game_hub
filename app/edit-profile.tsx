@@ -1,3 +1,4 @@
+import { useNavigation, usePreventRemove, type NavigationAction } from "@react-navigation/native";
 import { ageFromDateOfBirth, dateOfBirthFromStorage } from "@/lib/content-filter";
 import GamePalLoader from "@/components/GamePalLoader";
 import ProfileAvatar from "@/components/ProfileAvatar";
@@ -10,7 +11,7 @@ import * as ImagePicker from "expo-image-picker";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { updateProfile } from "firebase/auth";
 import { doc, getDoc, serverTimestamp, setDoc, Timestamp } from "firebase/firestore";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, Pressable, Text, TextInput, View } from "react-native";
 
 export default function EditProfile() {
@@ -28,9 +29,50 @@ export default function EditProfile() {
   const [avatarStorageKey, setAvatarStorageKey] = useState("");
   const [previousAvatarStorageKey, setPreviousAvatarStorageKey] = useState("");
   const [profileExists, setProfileExists] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [skipCompleted, setSkipCompleted] = useState(false);
+
+  const navigation = useNavigation();
+  const [savedForm, setSavedForm] = useState<string | null>(null);
+  const [allowExit, setAllowExit] = useState(false);
+  const exitAction = useRef<NavigationAction | null>(null);
+  const form = JSON.stringify([displayName, username, dateOfBirth, discordHandle, discordUserId, signalLink, avatarUrl, avatarStorageKey]);
+  const dirty = savedForm !== null && form !== savedForm;
+
+  usePreventRemove(!allowExit && (dirty || uploadingAvatar || saving), ({ data }) => {
+    if (uploadingAvatar || saving) {
+      showAlert("Please wait", uploadingAvatar ? "Your picture is uploading. You can save or discard it once the upload finishes." : "Your profile is being saved.");
+      return;
+    }
+    showAlert("Save profile changes?", "Your changes haven't been saved yet.", [
+      { text: "Keep editing", style: "cancel" },
+      { text: "Discard", style: "destructive", onPress: () => {
+        if (avatarStorageKey && avatarStorageKey !== previousAvatarStorageKey) void deleteProfileAvatar(avatarStorageKey).catch(() => {});
+        exitAction.current = data.action;
+        setAllowExit(true);
+      } },
+      { text: "Save", onPress: () => { void save(data.action); } },
+    ]);
+  });
+  useEffect(() => {
+    if (allowExit && skipCompleted) router.replace("/(tabs)");
+  }, [allowExit, skipCompleted, router]);
+  useEffect(() => {
+    if (allowExit && exitAction.current) {
+      const action = exitAction.current;
+      exitAction.current = null;
+      navigation.dispatch(action);
+    }
+  }, [allowExit, navigation]);
+  useEffect(() => {
+    if (Platform.OS !== "web" || !dirty) return;
+    const handler = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [dirty]);
 
   useEffect(() => {
     const load = async () => {
@@ -58,6 +100,12 @@ export default function EditProfile() {
         setAvatarUrl(publicProfile.avatarUrl || "");
         setAvatarStorageKey(publicProfile.avatarStorageKey || "");
         setPreviousAvatarStorageKey(publicProfile.avatarStorageKey || "");
+        setSavedForm(JSON.stringify([
+          profile.displayName || user.displayName || "", profile.username || "",
+          dateOfBirthFromStorage(profile.dateOfBirth), links.discordHandle || "",
+          links.discordUserId || "", links.signalLink || "",
+          publicProfile.avatarUrl || "", publicProfile.avatarStorageKey || "",
+        ]));
       } catch (error) {
         console.error("Edit profile load failed:", error);
         showAlert("Error", "Could not load your profile.");
@@ -74,23 +122,25 @@ export default function EditProfile() {
     // Expo preserves animated GIF frames on Android only with quality 1 and editing disabled.
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: false, quality: 1, selectionLimit: 1 });
     if (result.canceled || !result.assets?.[0]) return;
+    setUploadProgress(0);
     setUploadingAvatar(true);
     try {
-      const uploaded = await uploadProfileAvatar(result.assets[0]);
+      const uploaded = await uploadProfileAvatar(result.assets[0], setUploadProgress);
       if (avatarStorageKey && avatarStorageKey !== previousAvatarStorageKey) {
-        await deleteProfileAvatar(avatarStorageKey).catch((error) => console.warn("Temporary profile picture cleanup failed:", error));
+        void deleteProfileAvatar(avatarStorageKey).catch((error) => console.warn("Temporary profile picture cleanup failed:", error));
       }
       setAvatarUrl(uploaded.url);
       setAvatarStorageKey(uploaded.key);
     } catch (error: any) {
       console.error("Profile picture upload failed:", error);
-      showAlert("Upload failed", error?.message || "Could not upload the selected picture. Check the Worker and R2 setup, then try again.");
+      showAlert("Upload failed", error?.message || "Could not upload the selected picture. Check your connection and try again.");
     } finally {
       setUploadingAvatar(false);
     }
   };
 
-  const save = async () => {
+  const save = async (action?: NavigationAction) => {
+    if (saving || uploadingAvatar) return;
     const user = auth.currentUser;
     const normalizedName = displayName.trim();
     const normalizedUsername = username.trim();
@@ -154,8 +204,15 @@ export default function EditProfile() {
       ]);
       setProfileExists(true);
       if (previousAvatarStorageKey && previousAvatarStorageKey !== avatarStorageKey) {
-        await deleteProfileAvatar(previousAvatarStorageKey).catch((error) => console.warn("Old profile picture cleanup failed:", error));
+        void deleteProfileAvatar(previousAvatarStorageKey).catch((error) => console.warn("Old profile picture cleanup failed:", error));
         setPreviousAvatarStorageKey(avatarStorageKey);
+      }
+      setSavedForm(form);
+      setPreviousAvatarStorageKey(avatarStorageKey);
+      if (action) {
+        exitAction.current = action;
+        setAllowExit(true);
+        return;
       }
       showAlert(
         completeProfile === "1" ? "Profile complete" : "Profile saved",
@@ -183,7 +240,8 @@ export default function EditProfile() {
         sexualContentFilter: true,
         updatedAt: serverTimestamp(),
       }, { merge: true });
-      router.replace("/(tabs)");
+      setAllowExit(true);
+      setSkipCompleted(true);
     } catch (error) {
       console.error("Could not skip profile setup:", error);
       showAlert("Could not continue", "Check your connection and try again. Your content filter will stay on.");
@@ -228,11 +286,11 @@ export default function EditProfile() {
           {avatarUrl ? "Your uploaded picture or GIF appears on your profile and to other players." : "Add a photo or GIF if you like. You can save your profile without one."}
         </Text>
       </View>
-      <Pressable style={[styles.chooseAvatarButton, { borderColor: colors.border, backgroundColor: colors.surface }]} onPress={chooseAvatar} disabled={uploadingAvatar}>
+      <Pressable style={[styles.chooseAvatarButton, { borderColor: colors.border, backgroundColor: colors.surface }]} onPress={chooseAvatar} disabled={uploadingAvatar || saving}>
         {uploadingAvatar ? <ActivityIndicator color={colors.accent} /> : <Ionicons name="image-outline" size={19} color={colors.accent} />}
-        <Text style={[styles.chooseAvatarText, { color: colors.text }]}>{uploadingAvatar ? "Uploading…" : avatarUrl ? "Change picture or GIF" : "Choose picture or GIF"}</Text>
+        <Text style={[styles.chooseAvatarText, { color: colors.text }]}>{uploadingAvatar ? (uploadProgress >= 100 ? "Finishing upload…" : "Uploading " + uploadProgress + "%…") : avatarUrl ? "Change picture or GIF" : "Choose picture or GIF"}</Text>
       </Pressable>
-      {avatarUrl && !uploadingAvatar && <Pressable style={styles.removeAvatarButton} onPress={() => {
+      {avatarUrl && !uploadingAvatar && !saving && <Pressable style={styles.removeAvatarButton} onPress={() => {
         if (avatarStorageKey && avatarStorageKey !== previousAvatarStorageKey) {
           void deleteProfileAvatar(avatarStorageKey).catch((error) => console.warn("Temporary profile picture cleanup failed:", error));
         }
@@ -244,25 +302,25 @@ export default function EditProfile() {
       <Text style={[styles.hint, { color: colors.textSecondary }]}>JPEG, PNG, WebP, and animated GIF · up to 5 MB. Uploaded pictures are visible on your public profile.</Text>
 
       <Text style={styles.label}>Display name</Text>
-      <TextInput style={styles.input} value={displayName} onChangeText={setDisplayName} placeholder="Your name" placeholderTextColor={themeColors.muted} />
-      <Text style={styles.label}>Username</Text>
-      <TextInput style={styles.input} value={username} onChangeText={setUsername} placeholder="3–20 letters, numbers, or _" placeholderTextColor={themeColors.muted} autoCapitalize="none" />
+      <TextInput editable={!saving} style={styles.input} value={displayName} onChangeText={setDisplayName} placeholder="Your name" placeholderTextColor={themeColors.muted} />
+      <Text style={styles.label}>Username · @handle</Text>
+      <TextInput editable={!saving} style={styles.input} value={username} onChangeText={value => setUsername(value.replace(/^@/, ""))} placeholder="3–20 letters, numbers, or _" placeholderTextColor={themeColors.muted} autoCapitalize="none" />
 
       <Text style={styles.section}>AGE AND CONTENT FILTER</Text>
       <Text style={styles.label}>Date of birth</Text>
-      <TextInput style={styles.input} value={dateOfBirth} onChangeText={setDateOfBirth} placeholder="YYYY-MM-DD" placeholderTextColor={themeColors.muted} keyboardType="numbers-and-punctuation" maxLength={10} />
+      <TextInput editable={!saving} style={styles.input} value={dateOfBirth} onChangeText={setDateOfBirth} placeholder="YYYY-MM-DD" placeholderTextColor={themeColors.muted} keyboardType="numbers-and-punctuation" maxLength={10} />
       <Text style={styles.hint}>{age === null ? "Enter your birth date to calculate your age." : `Age ${age}${age < 18 ? " · sexual-content filtering stays on" : ""}`}</Text>
 
       <Text style={styles.section}>CONTACT · FRIENDS ONLY</Text>
       <Text style={styles.label}>Discord username</Text>
-      <TextInput style={styles.input} value={discordHandle} onChangeText={setDiscordHandle} placeholder="Your Discord username" placeholderTextColor={themeColors.muted} autoCapitalize="none" />
+      <TextInput editable={!saving} style={styles.input} value={discordHandle} onChangeText={setDiscordHandle} placeholder="Your Discord username" placeholderTextColor={themeColors.muted} autoCapitalize="none" />
       <Text style={styles.label}>Discord user ID (optional)</Text>
-      <TextInput style={styles.input} value={discordUserId} onChangeText={setDiscordUserId} placeholder="17–20 digit ID for a direct profile link" placeholderTextColor={themeColors.muted} keyboardType="numeric" />
+      <TextInput editable={!saving} style={styles.input} value={discordUserId} onChangeText={setDiscordUserId} placeholder="17–20 digit ID for a direct profile link" placeholderTextColor={themeColors.muted} keyboardType="numeric" />
       <Text style={styles.label}>Signal profile link</Text>
-      <TextInput style={styles.input} value={signalLink} onChangeText={setSignalLink} placeholder="https://signal.me/…" placeholderTextColor={themeColors.muted} autoCapitalize="none" />
+      <TextInput editable={!saving} style={styles.input} value={signalLink} onChangeText={setSignalLink} placeholder="https://signal.me/…" placeholderTextColor={themeColors.muted} autoCapitalize="none" />
       <Text style={styles.hint}>In Signal, open your profile, then QR Code or Link and copy your personal link. No phone number is needed here.</Text>
 
-      <Pressable style={styles.saveButton} onPress={save} disabled={saving}>
+      <Pressable style={styles.saveButton} onPress={() => void save()} disabled={saving || uploadingAvatar}>
         {saving ? <ActivityIndicator color={themeColors.onAccent} /> : <Text style={styles.saveText}>Save profile</Text>}
       </Pressable>
       <View style={{ height: 36 }} />

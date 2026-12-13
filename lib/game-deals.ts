@@ -1,3 +1,4 @@
+import { isSexualContentGame } from "./content-filter";
 import { Platform } from "react-native";
 import { requestJson } from "./http-json";
 import { gameServiceBaseUrl } from "./game-catalog";
@@ -13,6 +14,10 @@ export type GameDeal = {
   currency: string;
   url: string;
 };
+
+export function isWebGameDeal(row: GameDeal) {
+  return !isSexualContentGame(row) && !/\b(?:soundtracks?|ost|adult|xxx)\b|\b18\+/i.test(row.title);
+}
 
 type RawDeal = {
   title: string; thumb?: string; storeID: string; steamAppID?: string;

@@ -37,7 +37,7 @@ function lookup(title: string) {
   return result;
 }
 
-export default function DealArtwork({ title, thumbnail }: { title: string; thumbnail?: string }) {
+export default function DealArtwork({ title, thumbnail, wide }: { title: string; thumbnail?: string; wide?: boolean }) {
   const { colors } = useAppTheme();
   const [uri, setUri] = useState(thumbnail || covers.get(title) || "");
   const [failed, setFailed] = useState("");
@@ -48,6 +48,12 @@ export default function DealArtwork({ title, thumbnail }: { title: string; thumb
     }
     return () => { current = false; };
   }, [title, thumbnail, failed]);
+  if (wide) return <div className="deal-art">
+    {uri && uri !== failed ? <>
+      <img src={uri} alt="" loading="lazy" className="blur"/>
+      <img src={uri} alt="" loading="lazy" onError={() => setFailed(uri)}/>
+    </> : <Ionicons name="game-controller-outline" size={54} color={colors.accentText}/>}
+  </div>;
   return <View accessible={false} style={{ width: 92, height: 72, borderRadius: 12, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceRaised }}>
     <Ionicons name="game-controller-outline" size={28} color={colors.accentText} />
     {!!uri && uri !== failed && <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" onError={() => setFailed(uri)} />}

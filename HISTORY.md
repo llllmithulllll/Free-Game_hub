@@ -13,3 +13,9 @@
 - Verify closed-app ping delivery and replies on two physical phones, then test a release APK.
 - Check deal artwork on Android. Regional title search and closed-app deal alerts are not implemented.
 - Resolve the IsThereAnyDeal API credential for full API access. India RSS browsing works in the meantime.
+
+### December 11, 2026
+- Added hold-and-drag ping wheel with highlighted slices and tap/accessibility alternative.
+- Added phone ping registration, background notification reply actions, and clearer push delivery errors; deployed Worker changes.
+- Clarified editable @handle, protected unsaved profile changes, and reduced large photo upload sizes.
+- TypeScript and targeted mocked push checks passed. Real-phone background delivery needs verification and configured Expo FCM credentials. Other notification types remain app-active checks.

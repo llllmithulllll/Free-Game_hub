@@ -186,7 +186,7 @@ export default function Signup() {
       </View>
 
       <View style={[styles.passwordContainer, mobileInputStyle]}>
-        <TextInput placeholder="Confirm Password" value={confirmPassword} onChangeText={setConfirmPassword} style={styles.passwordInput} secureTextEntry={!showPassword} placeholderTextColor={themeColors.muted} />
+        <TextInput onSubmitEditing={() => { if (!loading) void handleSignup(); }} placeholder="Confirm Password" value={confirmPassword} onChangeText={setConfirmPassword} style={styles.passwordInput} secureTextEntry={!showPassword} placeholderTextColor={themeColors.muted} />
         <Pressable onPress={() => setShowPassword(!showPassword)} style={styles.eyeIcon}>
           <Ionicons name={showPassword ? "eye-off" : "eye"} size={20} color={themeColors.muted} />
         </Pressable>
@@ -234,7 +234,7 @@ const styles = createThemedStyles({
   linkText: { color: "#f5c518", textAlign: "center", marginTop: 25, fontSize: 14 },
   linkTextBold: { fontWeight: "bold" },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', alignItems: 'center', padding: 20 },
-  modalContent: { backgroundColor: '#1e1e1e', padding: 30, borderRadius: 20, alignItems: 'center', width: '90%', borderWidth: 1, borderColor: '#333' },
+  modalContent: { maxWidth: 440, backgroundColor: '#1e1e1e', padding: 30, borderRadius: 20, alignItems: 'center', width: '90%', borderWidth: 1, borderColor: '#333' },
   modalTitle: { color: '#fff', fontSize: 22, fontWeight: 'bold', marginTop: 15 },
   modalSubtitle: { color: '#aaa', textAlign: 'center', marginTop: 10, marginBottom: 25, lineHeight: 22 },
   modalButton: { paddingVertical: 12, paddingHorizontal: 40, borderRadius: 10 }

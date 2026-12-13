@@ -1,3 +1,4 @@
+import { unregisterPingDevice } from "@/lib/pings";
 import { auth, db } from "@/lib/firebase";
 import { ACCENT_THEMES, createThemedStyles, themeColors, useAppTheme, useThemedAlert } from "@/lib/theme";
 import { Ionicons } from "@expo/vector-icons";
@@ -644,6 +645,7 @@ export default function Profile() {
 
           onPress: async () => {
             try {
+              await unregisterPingDevice().catch(() => console.warn("Could not remove phone registration"));
               await signOut(auth);
 
               router.replace(

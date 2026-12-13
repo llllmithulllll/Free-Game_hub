@@ -145,7 +145,7 @@ const ThemeContext = createContext<ThemeValue>({
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const systemScheme = useColorScheme() ?? "dark";
-  const [mode, setModeState] = useState<ThemeMode>("system");
+  const [mode, setModeState] = useState<ThemeMode>(Platform.OS === "web" ? "dark" : "system");
   const [accentTheme, setAccentThemeState] = useState<AccentTheme>("classic");
   const [rgbIndex, setRgbIndex] = useState(0);
   const [alert, setAlert] = useState<ThemedAlert | null>(null);
@@ -184,6 +184,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       "--gh-text-secondary": colors.textSecondary,
       "--gh-muted": colors.muted,
       "--gh-accent": colors.accent,
+      "--gh-on-accent": colors.onAccent,
       "--gh-accent-text": colors.accentText,
       "--gh-accent-border": colors.accentBorder,
       "--gh-shadow": colors.shadow,

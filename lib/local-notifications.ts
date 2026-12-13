@@ -3,6 +3,8 @@ import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 
 export type LocalNotificationSettings = {
+  configured: boolean;
+  deals: boolean;
   friendRequests: boolean;
   giveawayAlerts: boolean;
   giveawayPlatforms: string[];
@@ -12,6 +14,8 @@ export type LocalNotificationSettings = {
 const SETTINGS_KEY = "@gamehub_notification_settings_v1";
 
 export const DEFAULT_NOTIFICATION_SETTINGS: LocalNotificationSettings = {
+  configured: false,
+  deals: false,
   friendRequests: false,
   giveawayAlerts: false,
   giveawayPlatforms: ["all"],
@@ -32,8 +36,8 @@ if (Platform.OS !== "web") {
 export async function loadNotificationSettings(): Promise<LocalNotificationSettings> {
   try {
     const saved = await AsyncStorage.getItem(SETTINGS_KEY);
-    if (!saved) return DEFAULT_NOTIFICATION_SETTINGS;
-    const parsed = JSON.parse(saved);
+    const parsed = saved ? JSON.parse(saved) : {};
+    if (!parsed.configured) parsed.deals = (await AsyncStorage.getItem("deals.alerts")) === "on";
     // Migrate the previous single-platform setting to the new multi-select format.
     const giveawayPlatforms = Array.isArray(parsed.giveawayPlatforms)
       ? parsed.giveawayPlatforms.filter((value: unknown) => typeof value === "string")
@@ -56,7 +60,7 @@ export async function requestLocalNotificationPermission(): Promise<boolean> {
   try {
     if (Platform.OS === "android") {
       await Notifications.setNotificationChannelAsync("default", {
-        name: "GameHub alerts",
+        name: "GamePal alerts",
         importance: Notifications.AndroidImportance.DEFAULT,
       });
     }

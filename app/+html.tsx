@@ -1,3 +1,4 @@
+import { siteStyles } from "@/lib/site-styles";
 import { ScrollViewStyleReset } from "expo-router/html";
 import type { PropsWithChildren } from "react";
 
@@ -14,6 +15,7 @@ export default function RootHtml({ children }: PropsWithChildren) {
         <style
           dangerouslySetInnerHTML={{
             __html: `
+            ${siteStyles}
             :root { color-scheme: dark; background-color: var(--gh-background, #101318); }
             html, body { min-height: 100%; background-color: var(--gh-background, #101318); color: var(--gh-text, #f5f7fa); }
             * { scrollbar-width: thin; scrollbar-color: var(--gh-border, #4b5563) transparent; }

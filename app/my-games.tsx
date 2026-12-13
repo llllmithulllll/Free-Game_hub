@@ -148,7 +148,7 @@ export default function MyGames() {
   return (
     <View style={[styles.screen, Platform.OS === "web" && { width: "100%", maxWidth: 1120, alignSelf: "center" }]}>
       <View style={styles.header}>
-        <Pressable style={styles.backButton} onPress={() => router.back()} accessibilityLabel="Back to profile">
+        <Pressable style={styles.backButton} onPress={() => router.canGoBack() ? router.back() : router.replace("/profile")} accessibilityLabel="Back to profile">
           <Ionicons name="arrow-back" size={22} color={themeColors.accentText} />
         </Pressable>
         <View style={styles.headerText}>
@@ -162,7 +162,7 @@ export default function MyGames() {
         style={styles.filterList}
         data={FILTERS}
         keyExtractor={(item) => item}
-        showsHorizontalScrollIndicator={false}
+        showsHorizontalScrollIndicator={Platform.OS === "web"}
         contentContainerStyle={styles.filters}
         renderItem={({ item }) => (
           <Pressable onPress={() => setFilter(item)} style={[styles.filterChip, filter === item && styles.filterChipActive, Platform.OS !== "web" && { borderRadius: 14, backgroundColor: filter === item ? colors.accentSurface : colors.surface, borderColor: filter === item ? colors.accentBorder : colors.border }]}>
@@ -181,7 +181,7 @@ export default function MyGames() {
           data={visibleGames}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.list}
-          showsVerticalScrollIndicator={false}
+          showsVerticalScrollIndicator={Platform.OS === "web"}
           ListEmptyComponent={filter === "All" ? (
             <View style={styles.emptyState}>
               <View style={styles.emptyIcon}><Ionicons name="game-controller-outline" size={34} color={themeColors.accentText} /></View>

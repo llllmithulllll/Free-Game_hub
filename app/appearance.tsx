@@ -2,10 +2,10 @@ import GamingBackdrop from "@/components/GamingBackdrop";
 import { ACCENT_THEMES, AccentTheme, ThemeMode, createThemedStyles, themeColors, useAppTheme } from "@/lib/theme";
 import { Fontisto, Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 
 const MODES: { id: ThemeMode; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { id: "system", label: "Auto", icon: "phone-portrait-outline" },
+  { id: "system", label: "Auto", icon: Platform.OS === "web" ? "desktop-outline" : "phone-portrait-outline" },
   { id: "dark", label: "Dark", icon: "moon-outline" },
   { id: "light", label: "Light", icon: "sunny-outline" },
 ];
@@ -18,11 +18,11 @@ export default function Appearance() {
       <GamingBackdrop />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.header}>
-          <Pressable style={styles.backButton} onPress={() => router.back()} accessibilityLabel="Back to settings"><Ionicons name="arrow-back" size={21} color={colors.accentText} /></Pressable>
+          <Pressable style={styles.backButton} onPress={() => router.canGoBack() ? router.back() : router.replace("/")} accessibilityLabel="Back to settings"><Ionicons name="arrow-back" size={21} color={colors.accentText} /></Pressable>
           <View style={{ flex: 1 }}><Text style={styles.eyebrow}>SETTINGS</Text><Text style={styles.title}>Appearance</Text></View>
           <PlatformMark theme={accentTheme} color={colors.accentText} />
         </View>
-        <Text style={styles.description}>Choose how GameHub looks. Your accent colors and display mode are saved on this device.</Text>
+        <Text style={styles.description}>Choose how GamePal looks. Your accent colors and display mode are saved on this device.</Text>
 
         <View style={[styles.sectionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>Display mode</Text>

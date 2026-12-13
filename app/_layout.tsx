@@ -1,3 +1,8 @@
+import SiteHeader from "@/components/SiteHeader";
+import { AlertsProvider } from "@/components/Alerts";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { PingWheelProvider } from "@/components/PingWheel";
+import { handlePingAction, registerPingActions } from "@/lib/ping-actions";
 import { PingNotice } from "@/components/FriendPing";
 import { auth, db } from "@/lib/firebase";
 import { ThemeProvider, useAppTheme } from "@/lib/theme";
@@ -65,17 +70,25 @@ function RootNavigator() {
           break;
       }
     };
+    void registerPingActions().catch(error => console.warn("Ping action registration failed", error));
     const lastResponse = Notifications.getLastNotificationResponse();
-    if (lastResponse?.notification) openNotificationRoute(lastResponse.notification);
+    if (lastResponse?.notification) {
+      void handlePingAction(lastResponse).then(handled => {
+        if (!handled) openNotificationRoute(lastResponse.notification);
+        void Notifications.clearLastNotificationResponseAsync();
+      }).catch(() => openNotificationRoute(lastResponse.notification));
+    }
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      openNotificationRoute(response.notification);
+      void handlePingAction(response).then(handled => {
+        if (!handled) openNotificationRoute(response.notification);
+      }).catch(() => openNotificationRoute(response.notification));
     });
     return () => subscription.remove();
   }, [router]);
   const isPublicWebRoute =
     Platform.OS === "web" &&
     ((root === "(tabs)" && (!route || ["index", "free_now", "deals"].includes(route))) ||
-      root === "details");
+      root === "details" || root === "appearance");
 
   // Public discovery routes render during web static generation. Private
   // routes and native screens still wait for Firebase's auth state.
@@ -146,9 +159,16 @@ function RootNavigator() {
       // birth. Offer profile setup first, while allowing a saved safe-default
       // preference document to record that the user chose to skip it.
       try {
-        const profileSnap = await withTimeout(getDoc(doc(db, "users", user.uid)));
-        if (!active) return;
-        const profile = profileSnap.exists() ? profileSnap.data() : {};
+        const setupKey = "@gamepal:setup:" + user.uid;
+        if (loading && isAuthenticatedAppRoute && Platform.OS !== "web") {
+          const checkedAt = Number(await AsyncStorage.getItem(setupKey).catch(() => null));
+          if (!active || auth.currentUser?.uid !== user.uid) return;
+          // Returning users can see cached games while setup is revalidated.
+          if (Date.now() - checkedAt < 86400000) {
+            setLoading(false);
+            setIsAuthReady(true);
+          }
+        }
         const prefRef = doc(db, "users", user.uid, "preferences", "data");
         let prefSnap;
         try {
@@ -166,9 +186,18 @@ function RootNavigator() {
           }
         }
         if (!active) return;
+        const profile = prefSnap.exists() ? null :
+          (await withTimeout(getDoc(doc(db, "users", user.uid)))).data();
+        if (!active || auth.currentUser?.uid !== user.uid) return;
         lastCheckedUid.current = user.uid;
 
-        if ((!profile.username || !profile.dateOfBirth) && !prefSnap.exists() && root !== "edit-profile") {
+        if (Platform.OS !== "web") {
+          const saveCheck = prefSnap.exists()
+            ? AsyncStorage.setItem(setupKey, String(Date.now()))
+            : AsyncStorage.removeItem(setupKey);
+          void saveCheck.catch(() => {});
+        }
+        if (!prefSnap.exists() && (!profile?.username || !profile.dateOfBirth) && root !== "edit-profile") {
           router.replace({ pathname: "/edit-profile", params: { completeProfile: "1" } });
           return;
         }
@@ -218,16 +247,17 @@ function RootNavigator() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+      <AlertsProvider><PingWheelProvider><SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
         <StatusBar style={colors.statusBar} />
-        <PingNotice />
+        {Platform.OS === "web" && <SiteHeader />}
         <Stack screenOptions={{
           headerShown: false,
-          animation: "slide_from_right",
+          animation: Platform.OS === "web" ? "none" : "slide_from_right",
           animationDuration: 220,
           contentStyle: { backgroundColor: colors.background },
         }} />
-      </SafeAreaView>
+        <PingNotice />
+      </SafeAreaView></PingWheelProvider></AlertsProvider>
     </GestureHandlerRootView>
   );
 }

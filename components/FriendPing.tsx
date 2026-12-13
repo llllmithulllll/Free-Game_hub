@@ -1,44 +1,26 @@
-import { useEffect, useState } from "react";
-import { Platform, Modal, Pressable, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { onAuthStateChanged } from "firebase/auth";
-import { collection, runTransaction, doc, onSnapshot } from "firebase/firestore";
+import { collection, doc, onSnapshot } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
-import { enablePingAlerts, pingPrompts, pingReplies, sendPing } from "@/lib/pings";
-import { useAppTheme, useThemedAlert } from "@/lib/theme";
+import { pingPrompts, pingReplies, finishIncomingPing, SavedPingReplyError } from "@/lib/pings";
+import { useAppTheme } from "@/lib/theme";
+import { usePingFeedback, usePingMessages } from "./PingWheel";
 
-const wheelIcons = ["game-controller-outline", "logo-discord", "repeat-outline", "time-outline"] as const;
-export function PingWheel({ uid, name }: { uid: string; name: string }) {
-  const [open, setOpen] = useState(false);
-  const { colors } = useAppTheme();
-  const showAlert = useThemedAlert();
-  return <>
-    <Pressable accessibilityRole="button" accessibilityLabel={"Ping " + name} onPress={() => setOpen(true)} onLongPress={() => setOpen(true)} style={{ width:44,height:44,alignItems:"center",justifyContent:"center",borderRadius:14,backgroundColor:colors.surfaceRaised,borderWidth:1,borderColor:colors.border }}>
-      <Ionicons name="radio-outline" size={25} color={colors.accentText}/>
-    </Pressable>
-    {open && <Modal visible transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.overlay }}>
-        <Text style={{color:colors.text,backgroundColor:colors.surface,borderRadius:14,paddingHorizontal:16,paddingVertical:8,marginBottom:12,fontWeight:"700"}}>Ping {name}</Text>
-        <View style={{ width: 284, height: 284, borderRadius: 142, backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }}>
-          {[0,4,3,5].map((index,i) => <Pressable key={index} accessibilityRole="button" onPress={() => { setOpen(false); void sendPing(uid,index).then(()=>showAlert("Ping sent", name + " · " + pingPrompts[index])).catch(() => showAlert("Ping could not be sent","Check your connection and friendship, or try again in 15 seconds.")); }} style={{ position:"absolute", left:[88,174,88,2][i], top:[12,111,210,111][i], width:108,height:62,borderRadius:24,backgroundColor:colors.surfaceRaised,alignItems:"center",justifyContent:"center" }}>
-            <Ionicons name={wheelIcons[i]} size={18} color={colors.accentText}/>
-            <Text style={{ color:colors.text, textAlign:"center",fontSize:13,fontWeight:"700" }}>{pingPrompts[index]}</Text>
-          </Pressable>)}
-          <Pressable accessibilityLabel="Close ping wheel" onPress={() => setOpen(false)} style={{ position:"absolute",left:120,top:120,padding:8 }}><Ionicons name="close" size={26} color={colors.muted}/></Pressable>
-        </View>
-        {Platform.OS !== "web" && <Pressable style={{marginTop:16,padding:12,backgroundColor:colors.surface,borderRadius:12}} onPress={()=>void enablePingAlerts().then(()=>showAlert("Ping alerts enabled")).catch(e=>showAlert("Could not enable alerts",e.message))}><Text style={{color:colors.text}}>Enable device ping alerts</Text></Pressable>}
-      </View>
-    </Modal>}
-  </>;
-}
+export { DragPingButton as PingWheel } from "./PingWheel";
 
 type Incoming = { sender:string; index:number; replyTo:string; stamp:string };
 export function PingNotice() {
   const { colors } = useAppTheme();
-  const showAlert = useThemedAlert();
+  const messages = usePingMessages();
+  const {width,height} = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const scroll = useRef<ScrollView>(null);
+  const following = useRef(true);
   const [uid,setUid] = useState("");
   const [rows,setRows] = useState<Incoming[]>([]);
-  const [busy,setBusy] = useState(false);
   useEffect(() => onAuthStateChanged(auth,user => { setRows([]); setUid(user?.uid || ""); }),[]);
   useEffect(() => {
     if (!uid) return;
@@ -46,31 +28,48 @@ export function PingNotice() {
       setRows(snap.docs.flatMap(d => {
         const v=d.data();
         return v.sentAt ? [{sender:d.id,index:v.index,replyTo:v.replyTo,stamp:String(v.sentAt.toMillis())}] : [];
-      }));
+      }).sort((a,b) => Number(a.stamp) - Number(b.stamp)));
     }, () => setRows([]));
   },[uid]);
-  const ping=rows[0];
+  if (!rows.length && !messages.length) return null;
+  return <ScrollView ref={scroll} keyboardShouldPersistTaps="handled"
+    onScroll={({nativeEvent: e}) => {
+      following.current = e.contentOffset.y + e.layoutMeasurement.height >= e.contentSize.height - 24;
+    }}
+    onContentSizeChange={() => { if (following.current) scroll.current?.scrollToEnd({animated:false}); }}
+    style={{position:"absolute", right:insets.right+12, bottom:insets.bottom+(Platform.OS === "web" ? 16 : 84),
+      width:Math.min(360,width-insets.left-insets.right-24), maxHeight:height*0.5, zIndex:20}}
+    contentContainerStyle={{gap:8}}>
+    {uid && rows.map(ping => <IncomingCard key={[uid,ping.sender,ping.stamp].join(":")} uid={uid} ping={ping} />)}
+    {messages.map(message => <View key={message.id} style={{alignSelf:"flex-end",backgroundColor:colors.surfaceRaised,borderColor:colors.border,borderWidth:1,borderRadius:14,padding:12}}>
+      <Text accessibilityLiveRegion="polite" style={{color:colors.text}}>{message.text}</Text>
+    </View>)}
+  </ScrollView>;
+}
+
+function IncomingCard({uid,ping}:{uid:string;ping:Incoming}) {
+  const {colors} = useAppTheme();
+  const feedback = usePingFeedback();
+  const lock = useRef(false);
+  const [busy,setBusy] = useState(false);
   const [name,setName]=useState("");
   useEffect(() => {
     setName("");
-    if (!ping) return;
     return onSnapshot(doc(db,"publicProfiles",ping.sender), s => setName(s.data()?.displayName || s.data()?.username || ""), () => setName(""));
-  },[ping?.sender]);
-  if (!ping || !uid) return null;
+  },[ping.sender]);
+  if (busy) return null;
   const finish=async (reply?:number) => {
-    if (busy) return;
+    if (lock.current) return;
+    lock.current = true;
     setBusy(true);
     try {
-      if (reply !== undefined) await sendPing(ping.sender,reply,String(Math.floor(Number(ping.stamp))));
-      const ref = doc(db,"users",uid,"pings",ping.sender);
-      await runTransaction(db, async tx => {
-        const current = await tx.get(ref);
-        if (String(current.data()?.sentAt?.toMillis()) === ping.stamp) tx.delete(ref);
-      });
-    } catch { showAlert("Could not finish ping","Check your connection and try again."); }
-    finally { setBusy(false); }
+      const sent = await finishIncomingPing(uid, ping.sender, String(Math.floor(Number(ping.stamp))), reply);
+      if (sent) feedback("Reply sent");
+    } catch (error) {
+      feedback(error instanceof SavedPingReplyError ? error.message : "Couldn’t update this ping. Try again.");
+    } finally { lock.current = false; setBusy(false); }
   };
-  return <View style={{ backgroundColor:colors.surface, margin:10, borderRadius:18,borderWidth:1,borderColor:colors.border,padding:14,gap:8 }}>
+  return <View style={{ backgroundColor:colors.surface, borderRadius:18,borderWidth:1,borderColor:colors.border,padding:14,gap:8 }}>
     <View style={{flexDirection:"row",alignItems:"center",gap:7}}><Ionicons name="radio-outline" size={18} color={colors.accentText}/><Text style={{color:colors.accentText,fontWeight:"700"}}>{ping.replyTo ? "Ping reply" : "Friend ping"}</Text></View>
     <Text accessibilityLiveRegion="polite" style={{ color:colors.text,fontWeight:"700" }}>{name || "Friend"} · {(ping.replyTo ? pingReplies : pingPrompts)[ping.index]}</Text>
     <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>

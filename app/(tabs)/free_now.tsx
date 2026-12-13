@@ -1,19 +1,14 @@
+import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import GamePalLoader from "@/components/GamePalLoader";
 import GamingBackdrop from "@/components/GamingBackdrop";
 import { Image } from "expo-image";
 import { createThemedStyles, themeColors, useAppTheme, useThemedAlert } from "@/lib/theme";
-import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AppState, Platform as NativePlatform } from "react-native";
-import {
-  DEFAULT_NOTIFICATION_SETTINGS,
-  loadNotificationSettings,
-  LocalNotificationSettings,
-  requestLocalNotificationPermission,
-  saveNotificationSettings,
-  showLocalNotification,
-} from "@/lib/local-notifications";
+import { useAlerts } from "@/components/Alerts";
+import { showLocalNotification } from "@/lib/local-notifications";
 import {
   ActivityIndicator,
   Linking,
@@ -21,11 +16,10 @@ import {
   Pressable,
   ScrollView,
   Share,
-  SectionList,  Text,
+  SectionList,  Text,
   TextInput,
   View,
   Platform,
-  useWindowDimensions,
 } from "react-native";
 
 import { auth, db } from "@/lib/firebase";
@@ -41,23 +35,6 @@ import {
 } from "firebase/firestore";
 
 const GIVEAWAYS_CACHE_KEY = "@gamehub_giveaways_cache_v1";
-const GIVEAWAY_ALERT_PLATFORMS = [
-  { label: "PC", value: "pc" },
-  { label: "Steam", value: "steam" },
-  { label: "Epic Games Store", value: "epic-games-store" },
-  { label: "PlayStation", value: "ps4" },
-  { label: "Xbox", value: "xbox-one" },
-  { label: "Nintendo Switch", value: "switch" },
-  { label: "GOG", value: "gog" },
-  { label: "Ubisoft Connect", value: "ubisoft" },
-];
-const GIVEAWAY_ALERT_TYPES = [
-  { label: "Games", value: "game" },
-  { label: "DLC & loot", value: "loot" },
-  { label: "Beta access", value: "beta" },
-  { label: "Other offers", value: "other" },
-];
-
 /* ---------------- DROPDOWN ---------------- */
 function Dropdown({ label, value, options, onChange }: any) {
   const [open, setOpen] = useState(false);
@@ -99,12 +76,6 @@ async function fetchAlertGiveaways(selectedPlatform: string) {
   return Array.isArray(data) ? data : Array.isArray(data?.giveaways) ? data.giveaways : [];
 }
 
-async function seedGiveawayAlerts(selectedPlatform: string) {
-  const list = await fetchAlertGiveaways(selectedPlatform);
-  const key = `@gamehub_seen_giveaways_${selectedPlatform}`;
-  await AsyncStorage.setItem(key, JSON.stringify(list.map((item: any) => String(item.id))));
-}
-
 function getGiveawayAlertType(item: any) {
   const value = String(item.type || "").toLowerCase();
   if (value.includes("game")) return "game";
@@ -117,8 +88,10 @@ function getGiveawayAlertType(item: any) {
 export default function FreeNow() {
   const { colors } = useAppTheme();
   const showAlert = useThemedAlert();
-  const { width } = useWindowDimensions();
+  const router = useRouter();
   const isWeb = Platform.OS === "web";
+  const [account, setAccount] = useState(auth.currentUser);
+  useEffect(() => auth.onAuthStateChanged(setAccount), []);
   const [giveaways, setGiveaways] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -128,25 +101,23 @@ export default function FreeNow() {
   const [type, setType] = useState("all");
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [filterSexualContent, setFilterSexualContent] = useState(true);
-  const [notificationSettings, setNotificationSettings] = useState(DEFAULT_NOTIFICATION_SETTINGS);
-  const [notificationOptionsVisible, setNotificationOptionsVisible] = useState(false);
-  const [draftGiveawayPlatforms, setDraftGiveawayPlatforms] = useState<string[]>(["all"]);
-  const [draftGiveawayTypes, setDraftGiveawayTypes] = useState<string[]>(["all"]);
+  const { settings: notificationSettings, openAlerts } = useAlerts();
   const giveawayRequestId = useRef(0);
 
-  useEffect(() => {
-    loadNotificationSettings().then(setNotificationSettings);
-  }, []);
+
 
   useEffect(() => {
+    let active = true;
+    setFilterSexualContent(true);
     const loadContentPreference = async () => {
-      const user = auth.currentUser;
+      const user = account;
       if (!user) return;
       try {
         const [profileSnap, preferencesSnap] = await Promise.all([
           getDoc(doc(db, "users", user.uid)),
           getDoc(doc(db, "users", user.uid, "preferences", "data")),
         ]);
+        if (!active) return;
         setFilterSexualContent(shouldFilterSexualContent(
           profileSnap.exists() ? profileSnap.data().dateOfBirth : null,
           preferencesSnap.exists() ? preferencesSnap.data().sexualContentFilter : undefined,
@@ -155,19 +126,23 @@ export default function FreeNow() {
         console.error("Content preference load error:", error);
       }
     };
-    loadContentPreference();
-  }, []);
+    void loadContentPreference();
+    return () => {active = false;};
+  }, [account]);
 
   useEffect(() => {
     let cancelled = false;
     const requestId = ++giveawayRequestId.current;
     const cacheKey = `${GIVEAWAYS_CACHE_KEY}_${platform}_${type}`;
     setLoading(true);
+    setGiveaways([]);
     setErrorMsg(null);
+    let fetched = false;
     AsyncStorage.getItem(cacheKey).then((cached) => {
-      if (!cancelled && requestId === giveawayRequestId.current && cached) setGiveaways(JSON.parse(cached));
+      if (!cancelled && !fetched && requestId === giveawayRequestId.current && cached) setGiveaways(JSON.parse(cached));
     }).catch((error) => console.warn("Could not load cached giveaways:", error));
     fetchGiveaways(requestId).finally(() => {
+      fetched = true;
       if (!cancelled && requestId === giveawayRequestId.current) setLoading(false);
     });
     return () => { cancelled = true; };
@@ -222,53 +197,10 @@ export default function FreeNow() {
     };
   }, [notificationSettings.giveawayAlerts, notificationSettings.giveawayPlatforms.join(","), notificationSettings.giveawayTypes.join(",")]);
 
-  const toggleMultiSelect = (selected: string, setValues: Dispatch<SetStateAction<string[]>>) => {
-    setValues((current) => {
-      if (selected === "all") return ["all"];
-      const withoutAll = current.filter((value) => value !== "all");
-      return withoutAll.includes(selected)
-        ? withoutAll.filter((value) => value !== selected)
-        : [...withoutAll, selected];
-    });
-  };
-
-  const saveGiveawayAlertPlatforms = async () => {
-    setNotificationOptionsVisible(false);
-    const selectedPlatforms = draftGiveawayPlatforms.length ? draftGiveawayPlatforms : [];
-    const selectedTypes = draftGiveawayTypes.length ? draftGiveawayTypes : [];
-    if (!selectedPlatforms.length || !selectedTypes.length) {
-      const next = { ...notificationSettings, giveawayAlerts: false };
-      setNotificationSettings(next);
-      await saveNotificationSettings(next);
-      return;
-    }
-    const granted = await requestLocalNotificationPermission();
-    if (!granted) {
-      showAlert("Notifications are off", "Allow notifications in Android settings to get giveaway alerts.");
-      return;
-    }
-    try {
-      for (const selectedPlatform of selectedPlatforms) await seedGiveawayAlerts(selectedPlatform);
-      const next: LocalNotificationSettings = {
-        ...notificationSettings,
-        giveawayAlerts: true,
-        giveawayPlatforms: selectedPlatforms,
-        giveawayTypes: selectedTypes,
-      };
-      setNotificationSettings(next);
-      await saveNotificationSettings(next);
-      showAlert("Giveaway alerts enabled", selectedPlatforms.includes("all")
-        ? "You’ll be notified about new giveaways on any platform while the app is active."
-        : `You’ll be notified about new offers on ${selectedPlatforms.map((value) => GIVEAWAY_ALERT_PLATFORMS.find((item) => item.value === value)?.label || value).join(", ")} while the app is active.`);
-    } catch (error) {
-      console.error("Could not enable giveaway alerts:", error);
-      showAlert("Could not enable alerts", "The giveaway feed could not be reached. Try again when you are online.");
-    }
-  };
-
   // Sync with the same collection used in Profile.tsx
   useEffect(() => {
-    const user = auth.currentUser;
+    const user = account;
+    setClaimedIds(new Set());
     if (!user) return;
 
     const ref = collection(db, "users", user.uid, "gameStatus");
@@ -283,7 +215,7 @@ export default function FreeNow() {
     });
 
     return () => unsubscribe();
-  }, []);
+  }, [account]);
 
   async function fetchGiveaways(requestId = ++giveawayRequestId.current) {
     try {
@@ -303,8 +235,13 @@ export default function FreeNow() {
 
       // Defensive: handle either a bare array (the documented real shape)
       // or a { giveaways: [...] } wrapper, in case that ever changes.
-      const list = Array.isArray(data) ? data : Array.isArray(data?.giveaways) ? data.giveaways : null;
+      const raw = Array.isArray(data) ? data : Array.isArray(data?.giveaways) ? data.giveaways : null;
+      const list = isWeb && raw ? raw.filter((item:any) => /^https:\/\//i.test(item.open_giveaway_url)) : raw;
 
+      if (!list && Number(data?.status) === 0) {
+        if (requestId === giveawayRequestId.current) setGiveaways([]);
+        return;
+      }
       if (!list) {
         throw new Error("Unexpected response shape from GamerPower API");
       }
@@ -320,6 +257,7 @@ export default function FreeNow() {
 
   async function claimGiveaway(item: any) {
     const user = auth.currentUser;
+    if (!user && isWeb) return router.push("/login");
     if (!user) return showAlert("Error", "You must be logged in.");
 
     const id = item.id.toString();
@@ -349,11 +287,15 @@ export default function FreeNow() {
 
   const handleShare = async (item: any) => {
     try {
+      if (isWeb) {
+        await navigator.clipboard.writeText(item.open_giveaway_url);
+        return showAlert("Link copied",item.title);
+      }
       await Share.share({
         message: `🔥 FREE GAME: ${item.title}\nClaim it here: ${item.open_giveaway_url}`,
       });
     } catch (error) {
-      showAlert("Error", "Could not share.");
+      showAlert(isWeb ? "Copy this link" : "Error", isWeb ? item.open_giveaway_url : "Could not share.");
     }
   };
 
@@ -381,18 +323,73 @@ export default function FreeNow() {
     })).filter((section) => section.data.length > 0);
   }, [filteredGiveaways]);
 
+  if (isWeb) return <main className="store offers">
+    <div className="store-inner">
+      <div className="toolbar">
+        <h1>Giveaways</h1>
+        <label className="search">
+          <Ionicons name="search" size={20} color="currentColor"/>
+          <input type="search" aria-label="Search giveaways" placeholder="Search giveaways…" value={search} onChange={e => setSearch(e.target.value)}/>
+        </label>
+        <select aria-label="Platform" value={platform} onChange={e => setPlatform(e.target.value)}>
+          <option value="all">All platforms</option>
+          <option value="pc">PC</option>
+          <option value="steam">Steam</option>
+          <option value="epic-games-store">Epic Games</option>
+          <option value="gog">GOG</option>
+          <option value="ps4">PlayStation 4</option>
+          <option value="xbox-one">Xbox One</option>
+          <option value="switch">Nintendo Switch</option>
+        </select>
+      </div>
+      <div className="choices" role="group" aria-label="Offer type">
+        {[["all","All offers"],["game","Games"],["loot","DLC & loot"],["beta","Beta access"]].map(([value,label]) =>
+          <button key={value} aria-pressed={type === value} onClick={() => setType(value)}>{label}</button>)}
+      </div>
+      <div role="status">
+        {loading ? "Checking giveaways…" : errorMsg ? <button onClick={() => {
+          setLoading(true);
+          const request = ++giveawayRequestId.current;
+          void fetchGiveaways(request).finally(() => {if (request === giveawayRequestId.current) setLoading(false);});
+        }}>Couldn’t refresh giveaways · Retry</button> : !giveawaySections.length ? "No giveaways match right now." : null}
+      </div>
+      {giveawaySections.map(section => <section key={section.title}>
+        <div className="line"><h2>{section.title}</h2><span>{section.data.length} offers</span></div>
+        <div className="offer-grid">
+          {section.data.map(item => {
+            const claimed = claimedIds.has(String(item.id));
+            return <article className="offer" key={item.id}>
+              <a href={item.open_giveaway_url} target="_blank" rel="noopener noreferrer" aria-label={"Open "+item.title}><img className="giveaway-art" src={item.thumbnail} loading="lazy" alt=""/></a>
+              <div className="offer-body">
+                <small>{item.platforms}</small>
+                <h3>{item.title}</h3>
+                {item.end_date && item.end_date !== "N/A" && <small>Ends {item.end_date.split(" ")[0]}</small>}
+                <div className="offer-actions">
+                  <a className="primary" href={item.open_giveaway_url} target="_blank" rel="noopener noreferrer">Open offer ↗</a>
+                  <button disabled={claimed} onClick={() => void claimGiveaway(item)}>{claimed ? "✓ Claimed" : "Mark claimed"}</button>
+                  <button title="Copy link" aria-label={"Copy link for "+item.title} onClick={() => void handleShare(item)}><Ionicons name="copy-outline" color="currentColor" size={16}/></button>
+                </div>
+              </div>
+            </article>;
+          })}
+        </div>
+      </section>)}
+      <small>Giveaways provided by GamerPower</small>
+    </div>
+  </main>;
+
   return (
     <View style={styles.container}>
       <GamingBackdrop />
-      {!isWeb && <View style={{ paddingHorizontal: 18, paddingTop: 18, paddingBottom: 2 }}>
+      <View style={{ paddingHorizontal: 18, paddingTop: 18, paddingBottom: 2 }}>
         <Text style={{ color: colors.text, fontSize: 27, fontWeight: "900", letterSpacing: -0.4 }}>Free to claim</Text>
         <Text style={{ color: colors.textSecondary, fontSize: 13, marginTop: 3 }}>Find games and offers before they end.</Text>
-      </View>}
-      <View style={[styles.topBar, isWeb && { width: "100%", maxWidth: 1160, alignSelf: "center", marginTop: width >= 768 ? 28 : 20, paddingHorizontal: width >= 768 ? 28 : 16 }, !isWeb && { marginTop: 4, paddingHorizontal: 18, paddingVertical: 12 }]}>
-        <Pressable style={styles.notificationBtn} onPress={() => { setDraftGiveawayPlatforms(notificationSettings.giveawayPlatforms); setDraftGiveawayTypes(notificationSettings.giveawayTypes); setNotificationOptionsVisible(true); }} accessibilityLabel="Giveaway notification settings">
+      </View>
+      <View style={[styles.topBar, { marginTop: 4, paddingHorizontal: 18, paddingVertical: 12 }]}>
+        <Pressable style={styles.notificationBtn} onPress={openAlerts} accessibilityLabel="Alerts">
           <Ionicons name={notificationSettings.giveawayAlerts ? "notifications" : "notifications-outline"} size={20} color={notificationSettings.giveawayAlerts ? themeColors.onAccent : themeColors.accentText} />
         </Pressable>
-        <Pressable style={styles.filterBtn} onPress={() => setFiltersOpen((p) => !p)}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Filter giveaways" style={styles.filterBtn} onPress={() => setFiltersOpen((p) => !p)}>
           <Ionicons name="filter" size={20} color={themeColors.onAccent} />
         </Pressable>
         <TextInput
@@ -404,33 +401,7 @@ export default function FreeNow() {
         />
       </View>
 
-      <Modal transparent visible={notificationOptionsVisible} animationType="fade" onRequestClose={() => setNotificationOptionsVisible(false)}>
-        <Pressable style={styles.modalOverlay} onPress={() => setNotificationOptionsVisible(false)}>
-          <View style={styles.modalBox}>
-            <Text style={styles.notificationTitle}>New giveaway alerts</Text>
-            <Text style={styles.notificationSubtitle}>Choose several platforms and offer types. Alerts are checked while the app is open.</Text>
-            <ScrollView style={{ maxHeight: 430 }} keyboardShouldPersistTaps="handled">
-              <Text style={styles.notificationGroupTitle}>Platforms</Text>
-              {[{ label: "All platforms", value: "all" }, ...GIVEAWAY_ALERT_PLATFORMS].map((option) => (
-                <Pressable key={option.value} style={styles.option} onPress={() => toggleMultiSelect(option.value, setDraftGiveawayPlatforms)}>
-                  <Text style={styles.optionText}>{option.label}</Text>
-                  {draftGiveawayPlatforms.includes(option.value) && <Ionicons name="checkmark-circle" size={19} color={themeColors.accentText} />}
-                </Pressable>
-              ))}
-              <Text style={styles.notificationGroupTitle}>Offer types</Text>
-              {[{ label: "All offer types", value: "all" }, ...GIVEAWAY_ALERT_TYPES].map((option) => (
-                <Pressable key={option.value} style={styles.option} onPress={() => toggleMultiSelect(option.value, setDraftGiveawayTypes)}>
-                  <Text style={styles.optionText}>{option.label}</Text>
-                  {draftGiveawayTypes.includes(option.value) && <Ionicons name="checkmark-circle" size={19} color={themeColors.accentText} />}
-                </Pressable>
-              ))}
-            </ScrollView>
-            <Pressable style={[styles.primaryButton, { marginTop: 12 }]} onPress={() => void saveGiveawayAlertPlatforms()}>
-              <Text style={styles.primaryButtonText}>Save notification settings</Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Modal>
+
 
       {errorMsg && (
         <Pressable style={styles.errorBanner} onPress={() => {
@@ -441,7 +412,7 @@ export default function FreeNow() {
           });
         }}>
           <Ionicons name="alert-circle" size={16} color={themeColors.danger} />
-          <Text style={styles.errorText}>{errorMsg} — tap to retry</Text>
+          <Text style={styles.errorText}>{errorMsg} — try again</Text>
         </Pressable>
       )}
 
@@ -460,9 +431,8 @@ export default function FreeNow() {
 
       <SectionList
         sections={giveawaySections}
-        style={isWeb ? { width: "100%", maxWidth: 1160, alignSelf: "center" } : undefined}
         keyExtractor={(item) => item.id.toString()}
-        contentContainerStyle={{ paddingBottom: 100, paddingHorizontal: isWeb ? (width >= 768 ? 28 : 16) : 15 }}
+        contentContainerStyle={{ paddingBottom: 100, paddingHorizontal: 15 }}
         stickySectionHeadersEnabled={false}
         renderSectionHeader={({ section }) => (
           <View style={styles.categoryHeading}>
@@ -478,8 +448,8 @@ export default function FreeNow() {
         renderItem={({ item }) => {
           const isClaimed = claimedIds.has(item.id.toString());
           return (
-            <View style={[styles.card, isWeb && width >= 768 && styles.desktopCard, !isWeb && { marginHorizontal: 0, borderRadius: 20, padding: 10, backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <Image source={{ uri: item.thumbnail }} style={[styles.image, isWeb && width >= 768 && styles.desktopImage, !isWeb && { width: 96, height: 102, borderRadius: 14 }]} contentFit="cover" cachePolicy="memory-disk" />
+            <View style={[styles.card, { marginHorizontal: 0, borderRadius: 20, padding: 10, backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <Image source={{ uri: item.thumbnail }} style={[styles.image, { width: 96, height: 102, borderRadius: 14 }]} contentFit="cover" cachePolicy="memory-disk" />
                 <View style={styles.cardContent}>
                 <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
                 <Text style={styles.platform}>{item.platforms}</Text>
@@ -500,7 +470,7 @@ export default function FreeNow() {
                     <Text style={styles.buttonText}>Open</Text>
                   </Pressable>
 
-                  <Pressable style={[styles.button, styles.shareBtn]} onPress={() => handleShare(item)}>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Share giveaway" style={[styles.button, styles.shareBtn]} onPress={() => handleShare(item)}>
                     <Ionicons name="share-social" size={16} color={themeColors.text} />
                   </Pressable>
                 </View>
@@ -541,9 +511,7 @@ const styles = createThemedStyles({
   categoryHeadingText: { color: "#fff", fontSize: 18, fontWeight: "800" },
   categoryCount: { color: "#111", backgroundColor: "#f5c518", borderRadius: 10, overflow: "hidden", minWidth: 22, textAlign: "center", paddingHorizontal: 6, paddingVertical: 2, fontSize: 11, fontWeight: "800" },
   card: { flexDirection: "row", backgroundColor: "#1e1e1e", borderRadius: 12, marginBottom: 12, padding: 12, marginHorizontal: 15, borderWidth: 1, borderColor: '#2a2a2a' },
-  desktopCard: { marginHorizontal: 0, padding: 16, alignItems: "center" },
   image: { width: 85, height: 85, borderRadius: 8, marginRight: 12 },
-  desktopImage: { width: 190, height: 112, borderRadius: 10, marginRight: 16 },
   title: { color: "#fff", fontWeight: "bold", fontSize: 15 },
   platform: { color: "#f5c518", fontSize: 11, marginVertical: 5 },
   cardContent: { flex: 1, minWidth: 0 },

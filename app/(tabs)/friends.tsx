@@ -2,14 +2,8 @@ import { PingWheel } from "@/components/FriendPing";
 import { auth, db } from "@/lib/firebase";
 import { friendshipDocumentId } from "@/lib/social";
 import { createThemedStyles, themeColors, useAppTheme, useThemedAlert } from "@/lib/theme";
-import {
-  DEFAULT_NOTIFICATION_SETTINGS,
-  loadNotificationSettings,
-  LocalNotificationSettings,
-  requestLocalNotificationPermission,
-  saveNotificationSettings,
-  showLocalNotification,
-} from "@/lib/local-notifications";
+import { useAlerts } from "@/components/Alerts";
+import { showLocalNotification } from "@/lib/local-notifications";
 import { Ionicons } from "@expo/vector-icons";
 import GamingBackdrop from "@/components/GamingBackdrop";
 import ProfileAvatar from "@/components/ProfileAvatar";
@@ -44,33 +38,11 @@ export default function Friends() {
   const [searching, setSearching] = useState(false);
   const [loading, setLoading] = useState(true);
   const [myUsername, setMyUsername] = useState("");
-  const [notificationSettings, setNotificationSettings] = useState(DEFAULT_NOTIFICATION_SETTINGS);
+  const { settings: notificationSettings, openAlerts } = useAlerts();
   const notificationsRef = useRef(notificationSettings);
-
-  const updateNotificationSettings = async (next: LocalNotificationSettings) => {
-    notificationsRef.current = next;
-    setNotificationSettings(next);
-    await saveNotificationSettings(next);
-  };
-
-  const toggleFriendNotifications = async () => {
-    if (notificationsRef.current.friendRequests) {
-      await updateNotificationSettings({ ...notificationsRef.current, friendRequests: false });
-      return;
-    }
-    const granted = await requestLocalNotificationPermission();
-    if (!granted) {
-      showAlert("Notifications are off", "Allow notifications in Android settings to receive friend request alerts.");
-      return;
-    }
-    await updateNotificationSettings({ ...notificationsRef.current, friendRequests: true });
-  };
+  notificationsRef.current = notificationSettings;
 
   useEffect(() => {
-    loadNotificationSettings().then((settings) => {
-      notificationsRef.current = settings;
-      setNotificationSettings(settings);
-    });
     const user = auth.currentUser;
     if (!user) { setLoading(false); return; }
 
@@ -110,7 +82,7 @@ export default function Friends() {
     const unsubscribe = onSnapshot(relationshipQuery, async (snapshot) => {
       if (firstRelationshipSnapshot) {
         firstRelationshipSnapshot = false;
-      } else if (notificationsRef.current.friendRequests) {
+      } else if (Platform.OS !== "web" && notificationsRef.current.friendRequests) {
         for (const change of snapshot.docChanges()) {
           const data = change.doc.data();
           if (change.type === "added" && data.status === "pending" && data.recipientId === user.uid) {
@@ -246,10 +218,10 @@ export default function Friends() {
       <GamingBackdrop />
       <View style={styles.titleRow}>
         <Text style={[styles.title, Platform.OS !== "web" && { fontWeight: "900", letterSpacing: -0.4 }]}>Friends</Text>
-        <Pressable style={[styles.notificationButton, notificationSettings.friendRequests && styles.notificationButtonOn]} onPress={toggleFriendNotifications}>
+        {Platform.OS !== "web" && <Pressable style={[styles.notificationButton, notificationSettings.friendRequests && styles.notificationButtonOn]} onPress={openAlerts}>
           <Ionicons name={notificationSettings.friendRequests ? "notifications" : "notifications-outline"} size={18} color={notificationSettings.friendRequests ? themeColors.onAccent : themeColors.accentText} />
-          <Text style={[styles.notificationText, notificationSettings.friendRequests && styles.notificationTextOn]}>{notificationSettings.friendRequests ? "Alerts on" : "Alerts off"}</Text>
-        </Pressable>
+          <Text style={[styles.notificationText, notificationSettings.friendRequests && styles.notificationTextOn]}>Alerts</Text>
+        </Pressable>}
       </View>
       <Text style={[styles.subtitle, Platform.OS !== "web" && { color: colors.textSecondary, lineHeight: 19 }]}>Find players by username. Accepted friends can see your library and contact links.</Text>
       {myUsername ? <Text style={styles.myUsername}>Your username: <Text style={{ color: themeColors.text, fontWeight: "700" }}>@{myUsername}</Text></Text> : null}
@@ -306,6 +278,7 @@ export default function Friends() {
       ))}
 
       <Text style={styles.section}>YOUR FRIENDS · {friends.length}</Text>
+
       {loading ? <ActivityIndicator color={themeColors.accentText} style={{ marginTop: 20 }} /> : friends.length ? friends.map(renderFriend) : <Text style={styles.empty}>No friends yet. Search for a username above to add someone.</Text>}
       <View style={{ height: 100 }} />
     </ScrollView>

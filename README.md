@@ -9,7 +9,7 @@ For a screen-by-screen navigation map and requirements for a safe visual redesig
 
 ## Features
 
-- Discover and search games from IGDB, with genre/platform filters, personalized ordering, and horizontal genre shelves on mobile and web. Mobile gives each title one home shelf and rotates the featured hero through IGDB's daily visit rankings.
+- Discover and search games from IGDB, with genre/platform filters, personalized ordering, and horizontal genre shelves on mobile and a filterable cover grid on web. Mobile gives each title one home shelf and rotates the featured hero through IGDB's daily visit rankings.
 - Claimed-offer title lookup rejects weak or ambiguous IGDB matches rather than opening an unrelated game page.
 - Optional PC setup after game preferences, with a Profile settings entry to manage CPU/GPU/RAM, estimate FPS, and filter game search matches by FPS threshold.
 - Appearance is a settings submenu: switch Light/Dark/Auto, choose Classic, Xbox, PlayStation, Nintendo, Neon, or animated RGB colors, and see matching animated platform/game marks in the Home tab and app backgrounds.
@@ -19,9 +19,10 @@ For a screen-by-screen navigation map and requirements for a safe visual redesig
 - Sign in with email/password or Google. Email signup shows and enforces an 8-character minimum with at least one letter and one number. Google accounts can complete or skip profile and game-preference onboarding; skipped accounts can add birth date and username later.
 - Search players by username, send/accept friend requests, view accepted friends’ profiles and libraries, and open external Discord/Signal contact links.
 - Optionally upload a profile photo or animated GIF from the device/browser. Files are validated and uploaded through a Firebase-authenticated Cloudflare Worker to R2, then shown on profiles and friend/search lists. No external GIF search or Tenor API key is used.
+- On the website, use the bell to opt in to desktop alerts on HTTPS or localhost. Leave a GamePal tab open. Friend requests and pings need a signed-in session. International discounts and selected giveaways are checked every 15 minutes, subject to browser background throttling. The first check establishes a baseline.
 - Enable local notifications for friend requests and platform-filtered new giveaways. These checks currently run while the app is active.
 - Browse on mobile and desktop layouts. The web storefront includes subtle entry/hover/press animations and honors `prefers-reduced-motion`.
-- Mobile uses a floating tab dock, compact search-first Home, tactile cards, and a detail order of artwork, screenshots, library controls, description, and metadata. The desktop website retains its existing layout.
+- Mobile uses a floating tab dock, compact search-first Home, tactile cards, and a detail order of artwork, screenshots, library controls, description, and metadata. Web uses a top navigation bar and responsive grids for catalog games, deals and giveaways. Dark mode is the default until a visitor saves an appearance choice.
 - Browse Indian PC offers by store or see eight distinct Top picks ranked by discount. The Worker uses IsThereAnyDeal’s India RSS feed when the API key is missing or rejected. Mobile title search and game-detail offers use CheapShark in USD. Deal alerts compare offers when the page refreshes.
 - Deal cards use provider artwork or an exact IGDB title match. A themed controller icon appears while a cover loads or when none is available.
 - Tap or hold Ping on an accepted friend’s card or profile to send a preset invitation. The recipient can reply or dismiss it. Device push is opt-in. Link a Discord DM once on the device to open that conversation directly.
@@ -143,6 +144,17 @@ npm run web
 
 Expo prints the local URL (typically `http://localhost:8081`). To run the app through Metro for Android development, use `npx expo start` and connect an Android development build or Expo Go as appropriate.
 
+## Deploy the website to Cloudflare Pages
+
+Keep the existing `gamepal-gif-search` Worker for the API. Create a separate [Pages project connected to GitHub](https://developers.cloudflare.com/pages/get-started/git-integration/) for the Expo website.
+
+1. Select `llllmithulllll/Free-Game_hub` and use `codex/mobile-performance` as the production branch until the site changes land on your default branch.
+2. Leave the root directory blank, choose no framework preset, set the build command to `npm run build:web` and the output directory to `dist`.
+3. Under production build variables, copy the seven `EXPO_PUBLIC_FIREBASE_*` entries and `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` from your local `.env`. The bundled API URLs already point to the current Worker. Only set `EXPO_PUBLIC_CATALOG_API_URL` and `EXPO_PUBLIC_AVATAR_API_URL` if you need to override them. Keep service accounts, private keys and API secrets in the Worker. Expo embeds public variables in the browser bundle.
+4. Deploy and copy the assigned production origin. Append it to `ALLOWED_ORIGINS` in `gif-worker/wrangler.toml`, keeping the existing origins. Use the full HTTPS origin without a trailing slash. Redeploy from `gif-worker` with `npx wrangler deploy` and commit the configuration change. If you update the variable in the dashboard, mirror it in the file before the next Worker deploy.
+5. Under Firebase Authentication → Settings → Authorized domains, add just the Pages hostname. Repeat both domain steps for any custom domain.
+6. In a private browser window, check Discover, a game detail URL after reload, Giveaways, Deals and Google sign-in. Rebuild Pages after changing build variables.
+
 ## Android APK
 
 For a standalone release APK, from the project root (after Android native files have been generated):
@@ -210,3 +222,11 @@ npx wrangler deploy
 Paste each value into its Wrangler prompt. The Expo app uses the existing GamePal Worker URL by default. To use a different Worker, set EXPO_PUBLIC_CATALOG_API_URL to its origin and rebuild. Add your website origin to ALLOWED_ORIGINS for web builds. Verify the deployment by opening the Worker URL with /catalog?q=Portal. A successful response contains game records.
 
 Home, search and details use IGDB. Eligible types include main games, expansions and DLC. Older library entries resolve by a unique normalized title or alias. Ambiguous matches stay in the library. IGDB supplies screenshots and ratings. Titles with linked Steam pages offer access to publisher-listed PC requirements. PC performance forecasts still use FPSHQ. See [IGDB documentation and commercial partnership terms](https://api-docs.igdb.com/).
+
+### Phone ping notifications and profile changes
+
+Open **Friends → Alerts** and save once. Friends includes requests and phone pings. Free giveaways start enabled and deals are opt-in. Hold a friend's ping button, drag to a highlighted message, and release; release in the centre to cancel. Tap the button for the full preset list. Edit your @handle in **Profile → Edit Profile → Username**.
+
+Rebuild the native app after installing this update (`npx expo run:android` for development, or `.\gradlew.bat assembleRelease` from the `android` directory). Notification replies use a new native dependency, so Metro reload alone is insufficient. Android uses direct FCM. Store a Firebase service account JSON for gamehub-1322d as the FCM_SERVICE_ACCOUNT Worker secret, then allow notifications once on each phone. Older Expo tokens and iOS use the legacy delivery path. End-to-end delivery on real phones has not yet been verified. Giveaway/deal alerts are still app-active checks.
+
+Profile editing now warns before leaving with unsaved changes. Large still photos are resized before upload; animated GIF/WebP files remain intact.

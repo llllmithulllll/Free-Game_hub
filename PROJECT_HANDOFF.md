@@ -247,3 +247,14 @@ The current catalog is IGDB via a Worker. For production, continue to validate m
 - Do not ask for `.env` values. Work with variable names and report missing config without revealing values.
 - Do not claim remote Firestore rules have been published; editing `firestore.rules` only changes this workspace.
 - Preserve all existing uncommitted changes and the named checkpoint branch.
+
+## 2026-12-11 — Ping wheel, phone notifications, and profile editing
+
+- Hold a friend's ping icon, drag over a highlighted wheel slice, and release to send. Release in the centre or outside the wheel to cancel. Tap offers all existing preset messages, including accessible activation.
+- Friends includes Enable phone ping notifications. The authenticated Worker sends Expo push notifications immediately after a ping is saved; this does not depend on the recipient opening the app. Notification actions support preset replies through expo-task-manager, with account and ping timestamp validation.
+- Worker errors now distinguish unregistered recipient devices and invalid push credentials. Failed deliveries release their deduplication claim for retry. An accepted Expo ticket is not proof of device delivery.
+- Edit Profile exposes Username / @handle, accepts a pasted leading @, and continues to update the public searchable profile. Existing username validation applies; uniqueness is not enforced by this change.
+- Profile editing tracks unsaved changes and prompts Save, Discard, or Keep editing on navigation. Large JPEG/PNG avatars are resized before upload; GIF/WebP animations are preserved. Upload progress is visible.
+- Native rebuild required for expo-task-manager and expo-image-manipulator. Reloading Metro is insufficient.
+- Verified: TypeScript, diff whitespace, mocked Worker device/credential/network/success cases, and wheel cardinal mapping. Worker deployed successfully. Real-device gesture feel, notification replies, and background delivery remain unverified. Android Expo FCM credentials and device permission are required; force-stopped apps and OS restrictions can prevent delivery.
+- Scope: giveaway/deal/friend-request alerts still use their existing app-active checks; they have not been migrated to server push. No Firestore rules changed in this update.

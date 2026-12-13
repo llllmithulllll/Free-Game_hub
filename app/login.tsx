@@ -90,10 +90,10 @@ export default function Login() {
           <Text style={[styles.title, Platform.OS !== "web" && { fontWeight: "900", letterSpacing: -0.5 }]}>Welcome Back</Text>
           <Text style={styles.subtitle}>Sign in to find your next favorite game.</Text>
 
-          <TextInput placeholder="Email" value={email} onChangeText={setEmail} style={[styles.input, Platform.OS !== "web" && { borderRadius: 14, backgroundColor: colors.surfaceRaised, borderColor: colors.border }]} placeholderTextColor={themeColors.muted} keyboardType="email-address" autoCapitalize="none" />
+          <TextInput autoComplete="email" accessibilityLabel="Email" placeholder="Email" value={email} onChangeText={setEmail} style={[styles.input, Platform.OS !== "web" && { borderRadius: 14, backgroundColor: colors.surfaceRaised, borderColor: colors.border }]} placeholderTextColor={themeColors.muted} keyboardType="email-address" autoCapitalize="none" />
 
           <View style={[styles.passwordContainer, Platform.OS !== "web" && { borderRadius: 14, backgroundColor: colors.surfaceRaised, borderColor: colors.border }]}>
-            <TextInput placeholder="Password" value={password} onChangeText={setPassword} style={styles.passwordInput} secureTextEntry={!showPassword} placeholderTextColor={themeColors.muted} />
+            <TextInput autoComplete="current-password" accessibilityLabel="Password" onSubmitEditing={() => { if (!loading) void handleLogin(); }} placeholder="Password" value={password} onChangeText={setPassword} style={styles.passwordInput} secureTextEntry={!showPassword} placeholderTextColor={themeColors.muted} />
             <Pressable onPress={() => setShowPassword(!showPassword)} style={styles.eyeIcon}>
               <Ionicons name={showPassword ? "eye-off" : "eye"} size={20} color={themeColors.muted} />
             </Pressable>
@@ -135,7 +135,7 @@ const styles = createThemedStyles({
   linkText: { color: "#f5c518", textAlign: "center", marginTop: 25, fontSize: 14 },
   linkTextBold: { fontWeight: "bold" },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', alignItems: 'center', padding: 20 },
-  modalContent: { backgroundColor: '#1e1e1e', padding: 30, borderRadius: 20, alignItems: 'center', width: '85%', borderWidth: 1, borderColor: '#333' },
+  modalContent: { maxWidth: 440, backgroundColor: '#1e1e1e', padding: 30, borderRadius: 20, alignItems: 'center', width: '85%', borderWidth: 1, borderColor: '#333' },
   modalTitle: { color: '#fff', fontSize: 20, fontWeight: 'bold', marginTop: 15 },
   modalSubtitle: { color: '#aaa', textAlign: 'center', marginTop: 10, marginBottom: 20 },
   modalButton: { paddingVertical: 10, paddingHorizontal: 30, borderRadius: 8 }

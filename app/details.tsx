@@ -1,7 +1,7 @@
 import { catalogDetails } from "@/lib/game-catalog";
 import { getGameDeals, type GameDeal } from "@/lib/game-deals";
 import { auth, db } from "@/lib/firebase";
-import { createThemedStyles, themeColors, useAppTheme } from "@/lib/theme";
+import { createThemedStyles, themeColors, useThemedAlert, useAppTheme } from "@/lib/theme";
 import { isSexualContentGame, shouldFilterSexualContent } from "@/lib/content-filter";
 import GamePalLoader from "@/components/GamePalLoader";
 import { Ionicons } from "@expo/vector-icons";
@@ -35,6 +35,11 @@ import {
 export default function Details() {
   const { colors } = useAppTheme();
   const router = useRouter();
+  const alert = useThemedAlert();
+  const web = Platform.OS === "web";
+  const back = () => router.canGoBack() ? router.back() : router.replace("/");
+  const [user, setUser] = useState(auth.currentUser);
+  useEffect(() => auth.onAuthStateChanged(setUser), []);
   const { width } = useWindowDimensions();
   const { id, libraryId } = useLocalSearchParams<{id: string; libraryId?: string}>();
   const savedId = libraryId || id;
@@ -51,16 +56,20 @@ export default function Details() {
   const [contentBlocked, setContentBlocked] = useState(false);
 
   useEffect(() => {
-    if (id) {
+    if (typeof id === "string" && id && !id.includes("/")) {
+      setReviews([]);
+      setError("");
       setGame(null);
       setStatus(null);
       let active = true;
       void fetchDetails(() => active);
       const q = query(collection(db, "games", reviewId, "reviews"));
-      const unsub = onSnapshot(q, (snap) => setReviews(snap.docs.map(d => ({ id: d.id, ...d.data() }))));
+      const unsub = onSnapshot(q, (snap) => setReviews(snap.docs.map(d => ({ id: d.id, ...d.data() }))), () => setReviews([]));
       return () => { active = false; unsub(); };
     }
-  }, [id, libraryId]);
+    setLoading(false);
+    setError("Choose a game from Discover to see details.");
+  }, [id, libraryId, user?.uid]);
 
   useEffect(() => {
     if (!game?.title) return;
@@ -110,7 +119,9 @@ export default function Details() {
   }
 
   const submitReview = async () => {
-    if (!userReview.trim() || !auth.currentUser) return;
+    if (!auth.currentUser) return router.push("/login");
+    if (!userReview.trim()) return;
+    try {
     await addDoc(collection(db, "games", reviewId, "reviews"), {
       text: userReview,
       userName: auth.currentUser.displayName || "Gamer",
@@ -118,14 +129,25 @@ export default function Details() {
       createdAt: serverTimestamp(),
     });
     setUserReview("");
+    } catch { alert("Review not saved","Please check your connection and try again."); }
   };
 
   const handleShare = async () => {
+    if (web) {
+      const link = new URL("/details",window.location.origin);
+      link.searchParams.set("id",id);
+      try {
+        await navigator.clipboard.writeText(link.href);
+        alert("Link copied",game.title);
+      } catch { alert("Copy this link",link.href); }
+      return;
+    }
     await Share.share({ message: `Check out ${game.title}!\n${game.website || 'https://www.igdb.com'}` });
   };
 
   const updateStatus = async (newStatus: string) => {
-    if (!auth.currentUser) return;
+    if (!auth.currentUser) return router.push("/login");
+    try {
     await setDoc(doc(db, "users", auth.currentUser.uid, "gameStatus", savedId), {
       status: newStatus,
       title: game.title,
@@ -133,11 +155,12 @@ export default function Details() {
       updatedAt: serverTimestamp(),
     }, { merge: true });
     setStatus(newStatus);
+    } catch { alert("Library update failed","Check your connection and try again."); }
   };
 
   if (loading) return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
-      <Pressable onPress={() => router.back()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Go back">
+      <Pressable onPress={back} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Go back">
         <Ionicons name="arrow-back" size={20} color={colors.accentText} />
         <Text style={[styles.backText, { color: colors.text }]}>Back</Text>
       </Pressable>
@@ -147,7 +170,7 @@ export default function Details() {
   if (contentBlocked) {
     return (
       <View style={[styles.page, { backgroundColor: colors.background, flex: 1, justifyContent: "center", alignItems: "center", padding: 24 }]}>
-        <Pressable onPress={() => router.back()} style={[styles.backButton, styles.blockedBackButton]} accessibilityRole="button" accessibilityLabel="Go back">
+        <Pressable onPress={back} style={[styles.backButton, styles.blockedBackButton]} accessibilityRole="button" accessibilityLabel="Go back">
           <Ionicons name="arrow-back" size={20} color={colors.accentText} />
           <Text style={[styles.backText, { color: colors.text }]}>Back</Text>
         </Pressable>
@@ -157,7 +180,7 @@ export default function Details() {
       </View>
     );
   }
-  if (!game) return <View style={styles.page}><Text style={styles.desc}>{error || "Game unavailable."}</Text><Pressable onPress={() => router.back()}><Text style={styles.backText}>Go back</Text></Pressable></View>;
+  if (!game) return <View style={styles.page}><Text style={styles.desc}>{error || "Game unavailable."}</Text><Pressable onPress={back}><Text style={styles.backText}>Go back</Text></Pressable></View>;
 
   return (
     <View style={[styles.page, { backgroundColor: colors.background }]}>
@@ -165,7 +188,7 @@ export default function Details() {
       <View pointerEvents="none" style={[StyleSheet.absoluteFillObject, { backgroundColor: colors.overlay }]} />
       <View style={styles.topBar}>
         <View style={[styles.topBarInner, Platform.OS === "web" && { maxWidth: 1160, width: "100%" }]}>
-          <Pressable onPress={() => router.back()} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Go back">
+          <Pressable onPress={back} style={styles.backButton} accessibilityRole="button" accessibilityLabel="Go back">
             <Ionicons name="arrow-back" size={20} color={colors.accentText} />
             <Text style={[styles.backText, { color: colors.text }]}>Back</Text>
           </Pressable>
@@ -178,13 +201,13 @@ export default function Details() {
           <View style={[styles.heroShade, { backgroundColor: colors.overlay }]} />
           <Image source={{ uri: game.thumbnail }} style={styles.banner} contentFit="contain" cachePolicy="memory-disk" />
         </View>
-        <View style={styles.headerRow}>
+        <View style={[styles.headerRow, web && {marginTop:16}]}>
           <View style={{ flex: 1 }}>
             <Text style={styles.title}>{game.title}</Text>
             <Text style={styles.meta}>{game.genre}</Text>
           </View>
-          <Pressable style={styles.shareButton} onPress={handleShare}>
-            <Ionicons name="share-social" size={20} color={themeColors.accentText} />
+          <Pressable accessibilityLabel={web ? "Copy game link" : "Share game"} accessibilityRole="button" style={styles.shareButton} onPress={handleShare}>
+            <Ionicons name={web ? "copy-outline" : "share-social"} size={20} color={themeColors.accentText} />
           </Pressable>
         </View>
 
@@ -194,19 +217,19 @@ export default function Details() {
             horizontal
             data={screenshots}
             keyExtractor={(item, index) => index.toString()}
-            showsHorizontalScrollIndicator={false}
+            showsHorizontalScrollIndicator={web}
             renderItem={({ item }) => <Image source={{ uri: item.image }} style={[styles.screenshot, Platform.OS !== "web" && { width: Math.min(width * 0.68, 280), height: 158, borderRadius: 16 }]} contentFit="cover" />}
           />
         </>}
 
         <Text style={styles.sectionTitle}>My library</Text>
-        <View style={styles.statusRow}>
+        {web && !user ? <Text accessibilityRole="link" onPress={() => router.push("/login")} style={styles.backText}>Sign in to track this game</Text> : <View style={styles.statusRow}>
           {["To Play", "Playing", "Completed"].map((s) => (
             <Pressable key={s} onPress={() => updateStatus(s)} style={[styles.statusTab, status === s && styles.statusTabActive, Platform.OS !== "web" && { borderRadius: 14, paddingVertical: 12 }]}>
               <Text style={[styles.statusTabText, status === s && styles.statusTabTextActive]}>{s}</Text>
             </Pressable>
           ))}
-        </View>
+        </View>}
 
         {typeof game.rating === "number" && <Text style={styles.meta}>IGDB player rating · {Math.round(game.rating)}/100</Text>}
         <Text style={styles.sectionTitle}>About</Text>
@@ -233,8 +256,8 @@ export default function Details() {
 
         {game.steamUrl && <Pressable onPress={() => Linking.openURL(game.steamUrl)}><Text style={styles.backText}>PC requirements on Steam ↗</Text></Pressable>}
         <Pressable onPress={() => Linking.openURL(game.website)}><Text style={styles.backText}>View on IGDB ↗</Text></Pressable>
-        <Text style={styles.sectionTitle}>App Reviews</Text>
-        <View style={styles.reviewInputContainer}>
+        <Text style={styles.sectionTitle}>Player reviews</Text>
+        {web && !user ? <Text accessibilityRole="link" onPress={() => router.push("/login")} style={styles.backText}>Sign in to write a review</Text> : <View style={styles.reviewInputContainer}>
           <TextInput 
             style={styles.reviewInput} 
             placeholder="Write a review..." 
@@ -246,7 +269,7 @@ export default function Details() {
           <Pressable style={styles.sendBtn} onPress={submitReview}>
             <Ionicons name="send" size={18} color={themeColors.onAccent} />
           </Pressable>
-        </View>
+        </View>}
 
         {reviews.map((rev) => (
           <View key={rev.id} style={styles.reviewCard}>
@@ -268,7 +291,7 @@ const styles = createThemedStyles({
   topBarInner: { minHeight: 58, width: "100%", alignSelf: "center", justifyContent: "center", paddingHorizontal: 20 },
   backButton: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 9, minHeight: 42, paddingHorizontal: 12, borderRadius: 13, backgroundColor: "#1e1e1e" },
   blockedBackButton: { position: "absolute", top: 20, left: 20 },
-  backText: { fontSize: 14, fontWeight: "700" },
+  backText: { color: "#f5c518", fontSize: 14, fontWeight: "700" },
   detailScroll: { flex: 1, width: "100%", backgroundColor: "transparent" },
   detailScrollContent: { width: "100%", paddingBottom: 20 },
   content: { width: "100%", paddingHorizontal: 20, paddingBottom: 20, backgroundColor: "#121212" },
