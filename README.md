@@ -230,3 +230,27 @@ Open **Friends → Alerts** and save once. Friends includes requests and phone p
 Rebuild the native app after installing this update (`npx expo run:android` for development, or `.\gradlew.bat assembleRelease` from the `android` directory). Notification replies use a new native dependency, so Metro reload alone is insufficient. Android uses direct FCM. Store a Firebase service account JSON for gamehub-1322d as the FCM_SERVICE_ACCOUNT Worker secret, then allow notifications once on each phone. Older Expo tokens and iOS use the legacy delivery path. End-to-end delivery on real phones has not yet been verified. Giveaway/deal alerts are still app-active checks.
 
 Profile editing now warns before leaving with unsaved changes. Large still photos are resized before upload; animated GIF/WebP files remain intact.
+
+### Automatic Android releases
+
+Every push to main builds a standalone APK on GitHub Actions. A successful build publishes the APK and commit summaries under Releases. You can also run **Android APK release** manually from Actions. The build number increases with each run. Feature branches do not publish releases.
+
+Configure these repository secrets under **Settings → Secrets and variables → Actions** before building:
+
+| Secret | Value |
+| --- | --- |
+| GOOGLE_SERVICES_JSON | Contents of the Android client google-services.json for this package, including a Web OAuth client. |
+| ANDROID_KEYSTORE_BASE64 | Base64-encoded Android release keystore. |
+| ANDROID_KEY_ALIAS | The alias of the signing key in that keystore. |
+| ANDROID_KEYSTORE_PASSWORD | Keystore password. |
+| ANDROID_KEY_PASSWORD | Signing key password. |
+
+Use your existing release signing key for APK updates. For a first release, create and back up a key through Android Studio → Build → Generate Signed App Bundle or APK → APK → Create new. Register its SHA-1 fingerprint in Firebase for Google login and download the updated Android client configuration. Earlier debug-signed installations may need to be uninstalled before installing the first release signed with the new key.
+
+To copy a keystore in the required format using PowerShell, substitute its real path:
+
+~~~powershell
+Set-Clipboard -Value ([Convert]::ToBase64String([IO.File]::ReadAllBytes('C:\path\to\release.jks')))
+~~~
+
+Paste the value directly into the Actions secret. Only Android client configuration belongs in GOOGLE_SERVICES_JSON. Keep service-account keys, signing material and Worker API secrets outside Git. After configuring the secrets, rerun a failed workflow or dispatch a fresh build.

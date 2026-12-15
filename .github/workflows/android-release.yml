@@ -1,0 +1,87 @@
+name: Android APK release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - name: Configure Android client
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: node scripts/ci/android-config.cjs
+      - run: npx --no-install expo prebuild --platform android --no-install
+      - name: Build signed release APK
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        working-directory: android
+        run: |
+          set -eu
+          : "${KEYSTORE:?Missing ANDROID_KEYSTORE_BASE64}" "${STORE_PASSWORD:?Missing ANDROID_KEYSTORE_PASSWORD}" "${KEY_ALIAS:?Missing ANDROID_KEY_ALIAS}" "${KEY_PASSWORD:?Missing ANDROID_KEY_PASSWORD}"
+          umask 077
+          key="$RUNNER_TEMP/gamepal.jks"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode > "$key"
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease \
+            "-Pandroid.injected.signing.store.file=$key" \
+            "-Pandroid.injected.signing.store.password=$STORE_PASSWORD" \
+            "-Pandroid.injected.signing.key.alias=$KEY_ALIAS" \
+            "-Pandroid.injected.signing.key.password=$KEY_PASSWORD"
+          apk="app/build/outputs/apk/release/app-release.apk"
+          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify "$apk"
+          mkdir -p ../release
+          cp "$apk" "../release/GamePal-${GITHUB_RUN_NUMBER}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gamepal-apk
+          path: release/*.apk
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: gamepal-apk
+          path: release
+      - name: Publish APK and changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          tag="android-build-$GITHUB_RUN_NUMBER"
+          previous=$(git describe --tags --match 'android-build-*' --abbrev=0 "$GITHUB_SHA^" 2>/dev/null || true)
+          range="$GITHUB_SHA"
+          if [ -n "$previous" ]; then range="$previous..$GITHUB_SHA"; fi
+          git log --no-merges --format='- %s (%h)' "$range" > "$RUNNER_TEMP/changes.md"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" release/*.apk --clobber
+          else
+            gh release create "$tag" release/*.apk --target "$GITHUB_SHA" --title "GamePal Android build $GITHUB_RUN_NUMBER" --notes-file "$RUNNER_TEMP/changes.md"
+          fi
