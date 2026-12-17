@@ -1,11 +1,19 @@
 # GamePal — Project Handoff
 
-**Last updated:** 2026-12-04
+**Last updated:** 2026-12-17
 **Workspace:** `E:\project\app`  
-**Current branch:** `codex/deals-and-friend-pings`
+**Production branch:** `main`
 **Audience:** A future AI assistant or developer continuing this project
 
 Read this document and `README.md` before editing. This file records the product context, recent implementation work, known failures, and what still needs verification. It intentionally excludes `.env` contents and all API/Firebase values.
+
+## Resume here first — 2026-12-17
+
+- [GamePal production](https://free-game-hub.thakurmithlesh988.workers.dev/) runs on Cloudflare Workers static assets. Follow [the deployment guide](README.md#website-deployment) before pushing. Check `git status -sb`, the latest commit and Cloudflare Builds for that SHA. A successful Git push alone does not prove deployment.
+- Root `wrangler.jsonc` builds the Expo website. `gif-worker/wrangler.toml` deploys a different, shared mobile/web API. The public origin is already allowed there and the hostname is authorized in Firebase. Preserve other origins, domains, bindings and secrets.
+- Web Google login uses `signInWithPopup`. Keep `browserPopupRedirectResolver` in `lib/firebase.web.ts` for browsers or Firebase raises `auth/argument-error`. Static export uses in-memory persistence. Verify account completion with the owner.
+- Web defaults to dark mode. Preserve the responsive Deals/Giveaways grids, limited auto-loading followed by Load more games, and opt-in browser notifications while the tab stays open. Keep phone-specific features on native.
+- Earlier branch names, deployment plans and pending items below are historical. Check current code and live settings before acting on them. Leave unrelated local files such as `showcase/` alone.
 
 ## 1. Product goal
 

@@ -2,6 +2,7 @@ import { getApp, getApps, initializeApp } from "firebase/app";
 import {
   Auth,
   browserLocalPersistence,
+  browserPopupRedirectResolver,
   getAuth,
   inMemoryPersistence,
   initializeAuth,
@@ -25,6 +26,7 @@ const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 let auth: Auth;
 try {
   auth = initializeAuth(app, {
+    popupRedirectResolver: typeof window === "undefined" ? undefined : browserPopupRedirectResolver,
     persistence:
       typeof window === "undefined"
         ? inMemoryPersistence

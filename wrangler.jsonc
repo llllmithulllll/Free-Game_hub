@@ -1,0 +1,13 @@
+{
+  "name": "free-game-hub",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "keep_vars": true,
+  "build": {
+    "command": "node scripts/ci/check-web-config.cjs && npm run build:web"
+  },
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash"
+  }
+}

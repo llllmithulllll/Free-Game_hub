@@ -144,16 +144,15 @@ npm run web
 
 Expo prints the local URL (typically `http://localhost:8081`). To run the app through Metro for Android development, use `npx expo start` and connect an Android development build or Expo Go as appropriate.
 
-## Deploy the website to Cloudflare Pages
+## Website deployment
 
-Keep the existing `gamepal-gif-search` Worker for the API. Create a separate [Pages project connected to GitHub](https://developers.cloudflare.com/pages/get-started/git-integration/) for the Expo website.
+[GamePal](https://free-game-hub.thakurmithlesh988.workers.dev/) uses Cloudflare Workers Builds with the GitHub repository `llllmithulllll/Free-Game_hub`. Push or merge into `main` to publish the website. The Android APK workflow runs independently on the same push.
 
-1. Select `llllmithulllll/Free-Game_hub` and use `codex/mobile-performance` as the production branch until the site changes land on your default branch.
-2. Leave the root directory blank, choose no framework preset, set the build command to `npm run build:web` and the output directory to `dist`.
-3. Under production build variables, copy the seven `EXPO_PUBLIC_FIREBASE_*` entries and `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` from your local `.env`. The bundled API URLs already point to the current Worker. Only set `EXPO_PUBLIC_CATALOG_API_URL` and `EXPO_PUBLIC_AVATAR_API_URL` if you need to override them. Keep service accounts, private keys and API secrets in the Worker. Expo embeds public variables in the browser bundle.
-4. Deploy and copy the assigned production origin. Append it to `ALLOWED_ORIGINS` in `gif-worker/wrangler.toml`, keeping the existing origins. Use the full HTTPS origin without a trailing slash. Redeploy from `gif-worker` with `npx wrangler deploy` and commit the configuration change. If you update the variable in the dashboard, mirror it in the file before the next Worker deploy.
-5. Under Firebase Authentication → Settings → Authorized domains, add just the Pages hostname. Repeat both domain steps for any custom domain.
-6. In a private browser window, check Discover, a game detail URL after reload, Giveaways, Deals and Google sign-in. Rebuild Pages after changing build variables.
+- In Cloudflare, open **Workers & Pages → free-game-hub → Settings → Builds → Production**. Use branch `main`, root `/`, include `*`, no separate build command and deploy command `npx wrangler deploy`. Root `wrangler.jsonc` runs the configuration check and `npm run build:web` before uploading `dist/`. Do not commit generated assets.
+- Keep the seven `EXPO_PUBLIC_FIREBASE_*` variables and `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` under **Build variables**. These are bundled into the website. Never add private credentials. Rebuild after changes.
+- Check Cloudflare’s build log for the pushed SHA and verify the active deployment. Reload Discover, a details URL, Deals, Giveaways and Google login. If no build appears, check GitHub app access to this repository and the production branch. If a build fails, fix the first error and retry.
+- For local testing with Node 22 and a configured `.env`, run `npm ci` then `npx wrangler deploy --dry-run`. For an intentional manual production deployment run `npx wrangler deploy` from the repository root while signed into Cloudflare.
+- API releases are separate. Deploy only intentional backend changes with `npx wrangler deploy --config gif-worker/wrangler.toml --keep-vars`. For a custom domain, append its full HTTPS origin without a trailing slash to `ALLOWED_ORIGINS`, redeploy the API, and add the hostname to Firebase Authentication's authorized domains.
 
 ## Android APK
 

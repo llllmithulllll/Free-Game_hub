@@ -5,7 +5,7 @@ workers_dev = true
 
 [vars]
 FIREBASE_PROJECT_ID = "gamehub-1322d"
-ALLOWED_ORIGINS = "http://localhost:8081,http://127.0.0.1:8081"
+ALLOWED_ORIGINS = "http://localhost:8081,http://127.0.0.1:8081,https://free-game-hub.thakurmithlesh988.workers.dev"
 
 # Optional profile uploads require an R2 subscription. Catalog search works without it.
 # [[r2_buckets]]
