@@ -2,7 +2,7 @@ import * as TaskManager from "expo-task-manager";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import { auth } from "./firebase";
-import { finishIncomingPing, pingReplies, SavedPingReplyError } from "./pings";
+import { dismissPingNotifications, finishIncomingPing, pingReplies, SavedPingReplyError } from "./pings";
 
 const TASK = "gamepal-ping-actions";
 export const PING_CATEGORY = "gamepal-ping-replies";
@@ -25,15 +25,16 @@ export async function handlePingAction(response: Notifications.NotificationRespo
     return true;
   }
   const work = (async () => {
-    await auth.authStateReady();
-    const user = auth.currentUser;
-    if (!user || user.uid !== data.recipient) return;
     try {
+      await auth.authStateReady();
+      const user = auth.currentUser;
+      if (!user || user.uid !== data.recipient) return;
       await finishIncomingPing(user.uid, sender, stamp, index);
     } catch (error) {
       if (!(error instanceof SavedPingReplyError)) throw error;
+    } finally {
+      await dismissPingNotifications(sender, stamp, response.notification.request.identifier);
     }
-    await Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(() => {});
   })();
   pending.set(key, work);
   try { await work; } finally { pending.delete(key); }
@@ -58,7 +59,7 @@ export async function registerPingActions() {
   await Notifications.setNotificationCategoryAsync(PING_CATEGORY, pingReplies.map((buttonTitle,index) => ({
     identifier: "ping-reply-" + index,
     buttonTitle,
-    options: { opensAppToForeground: Platform.OS === "ios", isAuthenticationRequired: true },
+    options: { opensAppToForeground: Platform.OS === "ios", isAuthenticationRequired: false },
   })));
   if (!await TaskManager.isTaskRegisteredAsync(TASK)) await Notifications.registerTaskAsync(TASK);
 }

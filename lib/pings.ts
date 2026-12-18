@@ -10,6 +10,21 @@ import { doc, runTransaction, serverTimestamp, setDoc } from "firebase/firestore
 export const pingPrompts = ["Up for a game?", "Join my party?", "Voice chat?", "One more round?", "Hop in Discord", "Waiting for you, hurry up!"] as const;
 export const pingReplies = ["I'm in!", "In 5 minutes", "Maybe later", "Busy now"] as const;
 
+export async function dismissPingNotifications(sender: string, stamp: string, identifier?: string) {
+  if (Platform.OS === "web") return;
+  const shown = await Notifications.getPresentedNotificationsAsync().catch(() => []);
+  const matches = shown.filter(notification => {
+    const content = notification.request.content as typeof notification.request.content & { dataString?: string };
+    let data = content.data;
+    if (!data?.sender && content.dataString) {
+      try { data = JSON.parse(content.dataString); } catch { return false; }
+    }
+    return data?.sender === sender && data?.pingStamp === stamp;
+  });
+  const identifiers = new Set([identifier, ...matches.map(item => item.request.identifier)].filter((value): value is string => !!value));
+  await Promise.all([...identifiers].map(value => Notifications.dismissNotificationAsync(value).catch(() => {})));
+}
+
 export async function finishIncomingPing(uid: string, sender: string, stamp: string, index?: number) {
   if (auth.currentUser?.uid !== uid) throw new Error("Sign in to reply.");
   const incoming = doc(db, "users", uid, "pings", sender);
@@ -24,6 +39,7 @@ export async function finishIncomingPing(uid: string, sender: string, stamp: str
     tx.delete(incoming);
     return index !== undefined;
   });
+  await dismissPingNotifications(sender, stamp);
   if (sent) await notifyPingRecipient(sender).catch(() => {
     throw new SavedPingReplyError("Reply saved. Phone delivery failed.");
   });
@@ -42,7 +58,8 @@ export async function sendPing(to: string, index: number, replyTo = "") {
   catch (error) {
     // A saved reply must still dismiss the invitation if phone delivery fails.
     if (replyTo) return false;
-    throw new Error("Ping saved. " + (error instanceof Error ? error.message : "Device notification could not be delivered."));
+    console.warn("Ping saved, but phone alert could not be confirmed:", error);
+    return false;
   }
   return true;
 }

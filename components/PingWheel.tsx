@@ -56,7 +56,7 @@ export function PingWheelProvider({children}:{children:ReactNode}) {
       if(!current||current.selected<0||sending.current)return;
       sending.current=true;
       void sendPing(current.uid,options[current.selected])
-        .then(()=>feedback("Ping sent to "+current.name))
+        .then(delivered=>feedback(delivered ? "Ping sent to "+current.name : "Ping saved. Phone alert unconfirmed."))
         .catch(error=>feedback(error.message))
         .finally(()=>{sending.current=false;});
     },
@@ -90,7 +90,7 @@ export function DragPingButton({uid,name}:{uid:string;name:string}) {
   const alert=useThemedAlert();
   useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current);},[]);
   const choose=()=>alert("Ping "+name,Platform.OS === "web" ? "Choose a message." : "Choose a message, or hold and drag the ping icon.",[
-    ...pingPrompts.map((text,index)=>({text,onPress:()=>{void sendPing(uid,index).then(()=>feedback("Ping sent to "+name)).catch(error=>feedback(error.message));}})),
+    ...pingPrompts.map((text,index)=>({text,onPress:()=>{void sendPing(uid,index).then(delivered=>feedback(delivered ? "Ping sent to "+name : "Ping saved. Phone alert unconfirmed.")).catch(error=>feedback(error.message));}})),
     {text:"Cancel",style:"cancel" as const},
   ]);
   const stop=()=>{if(timer.current)clearTimeout(timer.current);timer.current=null;};
