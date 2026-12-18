@@ -1,4 +1,5 @@
 import { Image } from "expo-image";
+import { currentAvatarUrl } from "@/lib/worker-urls";
 import { Ionicons } from "@expo/vector-icons";
 import { StyleProp, View, ViewStyle } from "react-native";
 
@@ -26,7 +27,7 @@ export default function ProfileAvatar({
       justifyContent: "center",
     }, style]}>
       {uri ? (
-        <Image source={{ uri }} contentFit="cover" cachePolicy="memory" transition={120} style={{ width: "100%", height: "100%" }} />
+        <Image source={{ uri: currentAvatarUrl(uri) }} contentFit="cover" cachePolicy="memory" transition={120} style={{ width: "100%", height: "100%" }} />
       ) : (
         <Ionicons name="person" size={Math.round(size * 0.52)} color={iconColor} />
       )}

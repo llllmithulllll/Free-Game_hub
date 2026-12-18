@@ -13,7 +13,7 @@ wrangler deploy
 
 Paste the key only into Wrangler's private prompt. A missing key or upstream 401/403 selects the India RSS feed. Mobile deal search and the game detail offers currently remain international. The Worker caches India pages for five minutes and forwards the provider's deal URLs without replacing affiliate links. Attribution appears in the Deals screen.
 
-Use the **API key** from the registered app's IsThereAnyDeal settings, not its OAuth client ID or client secret. To verify the deployed feed without displaying prices, run `curl.exe -s -o NUL -w "%{http_code}" "https://gamepal-gif-search.thakurmithlesh988.workers.dev/deals-india?page=0"`. A `200` means it is ready; a successful RSS response also returns 200, so this check only verifies the feed. Replace the Worker secret with `wrangler secret put ITAD_API_KEY` and redeploy if needed. No Android rebuild is needed to change this Worker secret.
+Use the **API key** from the registered app's IsThereAnyDeal settings, not its OAuth client ID or client secret. To verify the deployed feed without displaying prices, run `curl.exe -s -o NUL -w "%{http_code}" "https://gamepal-gif-search.mithlabs.workers.dev/deals-india?page=0"`. A `200` means it is ready; a successful RSS response also returns 200, so this check only verifies the feed. Replace the Worker secret with `wrangler secret put ITAD_API_KEY` and redeploy if needed. No Android rebuild is needed to change this Worker secret.
 
 This Worker accepts optional user-selected profile photos and animated GIF files. It verifies Firebase ID tokens before storing uploads in a private Cloudflare R2 bucket, then serves avatar files publicly by their random URL so signed-in friends can see them. Tenor search and its API key are no longer used.
 
@@ -44,13 +44,13 @@ When prompted, enter the Firebase project ID used by `EXPO_PUBLIC_FIREBASE_PROJE
 The Worker URL is:
 
 ```text
-https://gamepal-gif-search.thakurmithlesh988.workers.dev
+https://gamepal-gif-search.mithlabs.workers.dev
 ```
 
 In the project root `.env`, replace the old `EXPO_PUBLIC_GIF_API_URL` entry with:
 
 ```dotenv
-EXPO_PUBLIC_AVATAR_API_URL=https://gamepal-gif-search.thakurmithlesh988.workers.dev
+EXPO_PUBLIC_AVATAR_API_URL=https://gamepal-gif-search.mithlabs.workers.dev
 ```
 
 Restart Expo with `npx expo start -c`. The upload screen accepts JPEG, PNG, WebP, and animated GIF up to 5 MB. The Worker validates file signatures, requires a signed-in Firebase account to upload/delete, and only permits deleting objects under that account's UID. Avatar reads are public because profile pictures are shown on public profiles and friend rows.

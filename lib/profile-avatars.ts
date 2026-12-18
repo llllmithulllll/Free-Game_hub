@@ -1,9 +1,6 @@
 import { auth } from "@/lib/firebase";
 
-const AVATAR_API_URL = (
-  process.env.EXPO_PUBLIC_AVATAR_API_URL ||
-  "https://gamepal-gif-search.thakurmithlesh988.workers.dev"
-).replace(/\/$/, "");
+import { avatarBaseUrl as AVATAR_API_URL } from "./worker-urls";
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 
 export type PickedAvatarFile = {

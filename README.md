@@ -95,8 +95,8 @@ EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET=
 EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
 EXPO_PUBLIC_FIREBASE_APP_ID=
 EXPO_PUBLIC_FIREBASE_MEASUREMENT_ID=
-EXPO_PUBLIC_CATALOG_API_URL=https://gamepal-gif-search.thakurmithlesh988.workers.dev
-EXPO_PUBLIC_AVATAR_API_URL=https://gamepal-gif-search.thakurmithlesh988.workers.dev
+EXPO_PUBLIC_CATALOG_API_URL=https://gamepal-gif-search.mithlabs.workers.dev
+EXPO_PUBLIC_AVATAR_API_URL=https://gamepal-gif-search.mithlabs.workers.dev
 EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID=
 EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID=
 ```
@@ -146,9 +146,9 @@ Expo prints the local URL (typically `http://localhost:8081`). To run the app th
 
 ## Website deployment
 
-[GamePal](https://free-game-hub.thakurmithlesh988.workers.dev/) uses Cloudflare Workers Builds with the GitHub repository `llllmithulllll/Free-Game_hub`. Push or merge into `main` to publish the website. The Android APK workflow runs independently on the same push.
+[GamePal](https://gamepal.mithlabs.workers.dev/) uses Cloudflare Workers Builds with the GitHub repository `llllmithulllll/Free-Game_hub`. Push or merge into `main` to publish the website. The Android APK workflow runs independently on the same push.
 
-- In Cloudflare, open **Workers & Pages → free-game-hub → Settings → Builds → Production**. Use branch `main`, root `/`, include `*`, no separate build command and deploy command `npx wrangler deploy`. Root `wrangler.jsonc` runs the configuration check and `npm run build:web` before uploading `dist/`. Do not commit generated assets.
+- In Cloudflare, open **Workers & Pages → gamepal → Settings → Builds → Production**. Use branch `main`, root `/`, include `*`, no separate build command and deploy command `npx wrangler deploy`. Root `wrangler.jsonc` runs the configuration check and `npm run build:web` before uploading `dist/`. Do not commit generated assets.
 - Keep the seven `EXPO_PUBLIC_FIREBASE_*` variables and `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` under **Build variables**. These are bundled into the website. Never add private credentials. Rebuild after changes.
 - Check Cloudflare’s build log for the pushed SHA and verify the active deployment. Reload Discover, a details URL, Deals, Giveaways and Google login. If no build appears, check GitHub app access to this repository and the production branch. If a build fails, fix the first error and retry.
 - For local testing with Node 22 and a configured `.env`, run `npm ci` then `npx wrangler deploy --dry-run`. For an intentional manual production deployment run `npx wrangler deploy` from the repository root while signed into Cloudflare.

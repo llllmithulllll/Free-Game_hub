@@ -74,7 +74,9 @@ service cloud.firestore {
           || (
             data.avatarUrl is string
             && data.avatarUrl.size() <= 2048
-            && data.avatarUrl.matches('^https://gamepal-gif-search[.]thakurmithlesh988[.]workers[.]dev/avatar/[A-Za-z0-9_-]{1,128}/[a-f0-9-]{36}[.](jpg|png|webp|gif)$')
+            && (data.avatarUrl.matches('^https://gamepal-gif-search[.]mithlabs[.]workers[.]dev/avatar/[A-Za-z0-9_-]{1,128}/[a-f0-9-]{36}[.](jpg|png|webp|gif)$')
+              || (resource != null && resource.data.get('avatarUrl', '') == data.avatarUrl
+                && data.avatarUrl.matches('^https://gamepal-gif-search[.]thakurmithlesh988[.]workers[.]dev/avatar/[A-Za-z0-9_-]{1,128}/[a-f0-9-]{36}[.](jpg|png|webp|gif)$')))
           )
         )
         && (
