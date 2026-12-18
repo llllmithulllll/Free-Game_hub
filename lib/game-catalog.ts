@@ -1,7 +1,7 @@
 import { HttpJsonError, requestJson } from "./http-json";
 
-export const gameServiceBaseUrl = (process.env.EXPO_PUBLIC_CATALOG_API_URL ||
-  "https://gamepal-gif-search.thakurmithlesh988.workers.dev").replace(/\/$/, "");
+import { catalogBaseUrl as gameServiceBaseUrl } from "./worker-urls";
+export { gameServiceBaseUrl };
 const endpoint = gameServiceBaseUrl + "/catalog";
 
 type Named = { name: string };

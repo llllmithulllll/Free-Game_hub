@@ -1,1 +1,1 @@
-export const privacyPolicyUrl = "https://gamepal-showcase.thakurmithlesh988.workers.dev/privacy";
+export const privacyPolicyUrl = "https://gamepal-showcase.mithlabs.workers.dev/privacy";

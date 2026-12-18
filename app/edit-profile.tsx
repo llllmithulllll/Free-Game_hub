@@ -1,5 +1,6 @@
 import { useNavigation, usePreventRemove, type NavigationAction } from "@react-navigation/native";
 import { ageFromDateOfBirth, dateOfBirthFromStorage } from "@/lib/content-filter";
+import { currentAvatarUrl } from "@/lib/worker-urls";
 import GamePalLoader from "@/components/GamePalLoader";
 import ProfileAvatar from "@/components/ProfileAvatar";
 import { deleteProfileAvatar, uploadProfileAvatar } from "@/lib/profile-avatars";
@@ -97,14 +98,14 @@ export default function EditProfile() {
         setDiscordHandle(links.discordHandle || "");
         setDiscordUserId(links.discordUserId || "");
         setSignalLink(links.signalLink || "");
-        setAvatarUrl(publicProfile.avatarUrl || "");
+        setAvatarUrl(currentAvatarUrl(publicProfile.avatarUrl || ""));
         setAvatarStorageKey(publicProfile.avatarStorageKey || "");
         setPreviousAvatarStorageKey(publicProfile.avatarStorageKey || "");
         setSavedForm(JSON.stringify([
           profile.displayName || user.displayName || "", profile.username || "",
           dateOfBirthFromStorage(profile.dateOfBirth), links.discordHandle || "",
           links.discordUserId || "", links.signalLink || "",
-          publicProfile.avatarUrl || "", publicProfile.avatarStorageKey || "",
+          currentAvatarUrl(publicProfile.avatarUrl || ""), publicProfile.avatarStorageKey || "",
         ]));
       } catch (error) {
         console.error("Edit profile load failed:", error);
