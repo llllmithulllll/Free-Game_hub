@@ -18,10 +18,8 @@ import {
   doc,
   getDoc,
   onSnapshot,
-  query,
   serverTimestamp,
   setDoc,
-  where,
 } from "firebase/firestore";
 
 import React, { useCallback, useEffect, useState } from "react";
@@ -67,10 +65,7 @@ export default function Profile() {
   // GAME COLLECTIONS
   // ==========================================================
 
-  const [backlog, setBacklog] = useState<any[]>([]);
-  const [playing, setPlaying] = useState<any[]>([]);
-  const [completed, setCompleted] = useState<any[]>([]);
-  const [claimed, setClaimed] = useState<any[]>([]);
+  const [counts, setCounts] = useState({ playing: 0, claimed: 0, completed: 0, backlog: 0 });
 
   // ==========================================================
   // COLLAPSIBLE SECTIONS
@@ -103,18 +98,26 @@ export default function Profile() {
   useFocusEffect(useCallback(() => {
     const user = auth.currentUser;
     if (!user) return;
-    Promise.all([
-      getDoc(doc(db, "users", user.uid)),
-      getDoc(doc(db, "users", user.uid, "preferences", "data")),
-      getDoc(doc(db, "publicProfiles", user.uid)),
-    ]).then(([snapshot, preferences, publicProfile]) => {
-      const data = snapshot.exists() ? snapshot.data() : {};
-      const publicData = publicProfile.exists() ? publicProfile.data() : {};
-      setUserName(data.displayName || user.displayName || "Gamer");
-      setAvatarUrl(publicData.avatarUrl || null);
-      setDateOfBirth(dateOfBirthFromStorage(data.dateOfBirth) || null);
-      setSexualContentFilter(preferences.exists() ? preferences.data().sexualContentFilter !== false : true);
-    }).catch((error) => console.error("Profile refresh failed:", error));
+    let active = true;
+    const report = (error: unknown) => console.error("Profile refresh failed:", error);
+    void getDoc(doc(db, "users", user.uid)).then(snapshot => {
+      if (!active) return;
+      const data = snapshot.data();
+      setUserName(data?.displayName || user.displayName || "Gamer");
+      setDateOfBirth(dateOfBirthFromStorage(data?.dateOfBirth) || null);
+    }).catch(report);
+    void getDoc(doc(db, "publicProfiles", user.uid)).then(snapshot => {
+      if (active) setAvatarUrl(snapshot.data()?.avatarUrl || null);
+    }).catch(report);
+    void getDoc(doc(db, "users", user.uid, "preferences", "data")).then(snapshot => {
+      if (!active) return;
+      const data = snapshot.data();
+      setSelectedCats(data?.categories || []);
+      setSexualContentFilter(data?.sexualContentFilter !== false);
+    }).catch(report).finally(() => {
+      if (active) setLoadingPreferences(false);
+    });
+    return () => { active = false; };
   }, []));
 
   // ==========================================================
@@ -147,133 +150,18 @@ export default function Profile() {
       return;
     }
 
-    // ========================================================
-    // LOAD PREFERENCES
-    // ========================================================
-
-    const loadPreferences = async () => {
-      try {
-        setLoadingPreferences(true);
-
-        const snap = await getDoc(
-          doc(
-            db,
-            "users",
-            user.uid,
-            "preferences",
-            "data"
-          )
-        );
-
-        if (snap.exists()) {
-          const categories =
-            snap.data().categories || [];
-
-          setSelectedCats(categories);
-          setTempSelectedCats(categories);
-          setSexualContentFilter(snap.data().sexualContentFilter !== false);
+    return onSnapshot(collection(db, "users", user.uid, "gameStatus"), snapshot => {
+      const next = { playing: 0, claimed: 0, completed: 0, backlog: 0 };
+      for (const item of snapshot.docs) {
+        switch (item.get("status")) {
+          case "Playing": next.playing++; break;
+          case "Claimed": next.claimed++; break;
+          case "Completed": next.completed++; break;
+          case "To Play": next.backlog++; break;
         }
-
-        const profileSnap = await getDoc(doc(db, "users", user.uid));
-        const profileData = profileSnap.exists() ? profileSnap.data() : {};
-        const dob = profileData.dateOfBirth;
-        setDateOfBirth(dateOfBirthFromStorage(dob) || null);
-        setUserName(profileData.displayName || user.displayName || "Gamer");
-      } catch (error) {
-        console.error(
-          "Preference Load Error:",
-          error
-        );
-      } finally {
-        setLoadingPreferences(false);
       }
-    };
-
-    loadPreferences();
-
-    // ========================================================
-    // GAME STATUS LISTENERS
-    // ========================================================
-
-    const baseQuery = collection(
-      db,
-      "users",
-      user.uid,
-      "gameStatus"
-    );
-
-    // CLAIMED
-
-    const unsubClaimed = onSnapshot(
-      query(
-        baseQuery,
-        where("status", "==", "Claimed")
-      ),
-      (snapshot) =>
-        setClaimed(
-          snapshot.docs.map((document) => ({
-            id: document.id,
-            ...document.data(),
-          }))
-        )
-    );
-
-    // PLAYING
-
-    const unsubPlaying = onSnapshot(
-      query(
-        baseQuery,
-        where("status", "==", "Playing")
-      ),
-      (snapshot) =>
-        setPlaying(
-          snapshot.docs.map((document) => ({
-            id: document.id,
-            ...document.data(),
-          }))
-        )
-    );
-
-    // COMPLETED
-
-    const unsubCompleted = onSnapshot(
-      query(
-        baseQuery,
-        where("status", "==", "Completed")
-      ),
-      (snapshot) =>
-        setCompleted(
-          snapshot.docs.map((document) => ({
-            id: document.id,
-            ...document.data(),
-          }))
-        )
-    );
-
-    // BACKLOG
-
-    const unsubBacklog = onSnapshot(
-      query(
-        baseQuery,
-        where("status", "==", "To Play")
-      ),
-      (snapshot) =>
-        setBacklog(
-          snapshot.docs.map((document) => ({
-            id: document.id,
-            ...document.data(),
-          }))
-        )
-    );
-
-    // CLEANUP
-
-    return () => {
-      unsubClaimed();
-      unsubPlaying();
-      unsubCompleted();
-      unsubBacklog();
-    };
+      setCounts(next);
+    });
   }, []);
 
   // ==========================================================
@@ -669,10 +557,10 @@ export default function Profile() {
   // ==========================================================
 
   const totalGames =
-    claimed.length +
-    playing.length +
-    completed.length +
-    backlog.length;
+    counts.claimed +
+    counts.playing +
+    counts.completed +
+    counts.backlog;
 
   // ==========================================================
   // UI
@@ -737,7 +625,7 @@ export default function Profile() {
 
           <StatItem
             value={
-              playing.length
+              counts.playing
             }
             label="Playing"
             valueColor={colors.text}
@@ -752,7 +640,7 @@ export default function Profile() {
 
           <StatItem
             value={
-              completed.length
+              counts.completed
             }
             label="Completed"
             valueColor={colors.text}
@@ -767,7 +655,7 @@ export default function Profile() {
 
           <StatItem
             value={
-              claimed.length
+              counts.claimed
             }
             label="Claimed"
             valueColor={colors.text}
@@ -777,12 +665,12 @@ export default function Profile() {
 
         {Platform.OS !== "web" && <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Open My Games. ${totalGames} saved, ${playing.length} currently playing.`}
+          accessibilityLabel={`Open My Games. ${totalGames} saved, ${counts.playing} currently playing.`}
           onPress={() => router.push("/my-games")}
           style={({ pressed }) => ({ marginHorizontal: 18, marginTop: 16, padding: 17, borderRadius: 24, backgroundColor: colors.accent, flexDirection: "row", alignItems: "center", gap: 12, opacity: pressed ? 0.85 : 1, elevation: 4, shadowColor: colors.shadow, shadowOpacity: 0.18, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } })}
         >
           <View style={{ width: 42, height: 42, borderRadius: 15, backgroundColor: colors.onAccent + "22", alignItems: "center", justifyContent: "center" }}><Ionicons name="game-controller" size={24} color={colors.onAccent} /></View>
-          <View style={{ flex: 1 }}><Text style={{ color: colors.onAccent, fontWeight: "900", fontSize: 16 }}>My Games</Text><Text style={{ color: colors.onAccent, fontSize: 12, marginTop: 3 }}>{totalGames} saved · {playing.length} playing now</Text></View>
+          <View style={{ flex: 1 }}><Text style={{ color: colors.onAccent, fontWeight: "900", fontSize: 16 }}>My Games</Text><Text style={{ color: colors.onAccent, fontSize: 12, marginTop: 3 }}>{totalGames} saved · {counts.playing} playing now</Text></View>
           <Ionicons name="chevron-forward" size={21} color={colors.onAccent} />
         </Pressable>}
 
@@ -1152,7 +1040,7 @@ export default function Profile() {
         {Platform.OS === "web" && <Animated.View entering={FadeInUp.duration(220).reduceMotion(ReduceMotion.System)}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Open My Games. ${totalGames} saved, ${playing.length} currently playing.`}
+            accessibilityLabel={`Open My Games. ${totalGames} saved, ${counts.playing} currently playing.`}
             onPress={() => router.push("/my-games")}
             style={({ pressed }) => [styles.libraryCard, pressed && styles.libraryCardPressed]}
           >
@@ -1162,7 +1050,7 @@ export default function Profile() {
             <View style={styles.libraryCardText}>
               <Text style={styles.libraryCardTitle}>Open your library</Text>
               <Text style={styles.libraryCardSubtitle}>
-                {totalGames} saved · {playing.length} playing now
+                {totalGames} saved · {counts.playing} playing now
               </Text>
               <Text style={styles.libraryCardMeta}>Browse by status, update or remove games</Text>
             </View>

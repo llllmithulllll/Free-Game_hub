@@ -181,18 +181,20 @@ export default function Home() {
   useEffect(() => {
     initializeData();
     if (Platform.OS !== "web") {
-      let refreshed = false;
       const key = "@igdb_trending_v1";
-      void AsyncStorage.getItem(key).then(value => {
-        if (!value || refreshed) return;
-        const cached = JSON.parse(value);
-        if (Array.isArray(cached.games) && Date.now() - cached.time < 3600000) setTrendingGames(cached.games);
-      }).catch(() => {});
-      void trendingCatalog().then(games => {
-        refreshed = true;
+      void (async () => {
+        try {
+          const value = await AsyncStorage.getItem(key);
+          const cached = value && JSON.parse(value);
+          if (cached?.games?.length && Array.isArray(cached.games) && Date.now() - cached.time < 3600000) {
+            setTrendingGames(cached.games);
+            return;
+          }
+        } catch { /* A missing or unreadable cache can be rebuilt from IGDB. */ }
+        const games = await trendingCatalog();
         setTrendingGames(games);
         void AsyncStorage.setItem(key, JSON.stringify({ time: Date.now(), games })).catch(() => {});
-      }).catch(() => console.warn("Trending games unavailable"));
+      })().catch(() => console.warn("Trending games unavailable"));
     }
 
     return () => {

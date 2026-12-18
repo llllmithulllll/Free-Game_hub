@@ -78,47 +78,72 @@ export default function Friends() {
     })();
 
     let firstRelationshipSnapshot = true;
+    let revision = 0;
+    const readProfile = (uid: string) => getDoc(doc(db, "publicProfiles", uid));
+    const profiles = new Map<string, { request: ReturnType<typeof readProfile>; expires: number }>();
+    const profileFor = (uid: string) => {
+      const cached = profiles.get(uid);
+      if (cached && cached.expires > Date.now()) return cached.request;
+      const request = readProfile(uid).catch(error => {
+        if (profiles.get(uid)?.request === request) profiles.delete(uid);
+        throw error;
+      });
+      profiles.set(uid, { request, expires: Date.now() + 60000 });
+      return request;
+    };
     const relationshipQuery = query(collection(db, "friendships"), where("members", "array-contains", user.uid));
     const unsubscribe = onSnapshot(relationshipQuery, async (snapshot) => {
-      if (firstRelationshipSnapshot) {
-        firstRelationshipSnapshot = false;
-      } else if (Platform.OS !== "web" && notificationsRef.current.friendRequests) {
-        for (const change of snapshot.docChanges()) {
-          const data = change.doc.data();
-          if (change.type === "added" && data.status === "pending" && data.recipientId === user.uid) {
-            const from = await getDoc(doc(db, "publicProfiles", data.requesterId));
-            await showLocalNotification(
-              "New friend request",
-              `${from.exists() ? from.data().displayName : "A player"} sent you a friend request.`,
-              { url: "/friends" },
-            );
-          }
+      const current = ++revision;
+      for (const change of snapshot.docChanges()) {
+        if (change.type === "removed") {
+          const other = change.doc.data().members.find((member: string) => member !== user.uid);
+          profiles.delete(other);
         }
       }
-      const items = await Promise.all(snapshot.docs.map(async (relationship) => {
-        const data = relationship.data();
-        const otherUid = data.members.find((member: string) => member !== user.uid);
-        if (!otherUid) return null;
-        const publicProfile = await getDoc(doc(db, "publicProfiles", otherUid));
-        const profile = publicProfile.exists() ? publicProfile.data() : {};
-        return {
-          uid: otherUid,
-          displayName: profile.displayName || "Gamer",
-          username: profile.username || "",
-          avatarUrl: profile.avatarUrl || "",
-          status: data.status,
-          requesterId: data.requesterId,
-          recipientId: data.recipientId,
-        } as FriendEntry;
-      }));
-      setRelationships(items.filter((item): item is FriendEntry => item !== null));
-      setLoading(false);
+      try {
+        if (firstRelationshipSnapshot) {
+          firstRelationshipSnapshot = false;
+        } else if (Platform.OS !== "web" && notificationsRef.current.friendRequests) {
+          for (const change of snapshot.docChanges()) {
+            const data = change.doc.data();
+            if (change.type === "added" && data.status === "pending" && data.recipientId === user.uid) {
+              const from = await profileFor(data.requesterId);
+              await showLocalNotification(
+                "New friend request",
+                `${from.exists() ? from.data().displayName : "A player"} sent you a friend request.`,
+                { url: "/friends" },
+              );
+            }
+          }
+        }
+        const items = await Promise.all(snapshot.docs.map(async (relationship) => {
+          const data = relationship.data();
+          const otherUid = data.members.find((member: string) => member !== user.uid);
+          if (!otherUid) return null;
+          const publicProfile = await profileFor(otherUid);
+          const profile = publicProfile.exists() ? publicProfile.data() : {};
+          return {
+            uid: otherUid,
+            displayName: profile.displayName || "Gamer",
+            username: profile.username || "",
+            avatarUrl: profile.avatarUrl || "",
+            status: data.status,
+            requesterId: data.requesterId,
+            recipientId: data.recipientId,
+          } as FriendEntry;
+        }));
+        if (revision === current) setRelationships(items.filter((item): item is FriendEntry => item !== null));
+      } catch (error) {
+        if (revision === current) console.warn("Could not refresh friend profiles:", error);
+      } finally {
+        if (revision === current) setLoading(false);
+      }
     }, (error) => {
       console.error("Friend list listener failed:", error);
       setLoading(false);
       showAlert("Could not load friends", "Firestore denied the friend list. Publish the latest firestore.rules in Firebase Console, then reopen Friends.");
     });
-    return unsubscribe;
+    return () => { revision++; unsubscribe(); };
   }, []);
 
   useEffect(() => {

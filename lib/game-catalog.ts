@@ -22,10 +22,10 @@ const labels: Record<string,string> = {
 const names = (items: Named[] = []) => items.map(item => labels[item.name] || item.name);
 const image = (id: string, size: string) => `https://images.igdb.com/igdb/image/upload/t_${size}/${id}.jpg`;
 
-async function games(params: Record<string,string>) {
+async function fetchRows(url: string) {
   let rows: Game[];
   try {
-    rows = await requestJson<Game[]>(endpoint + "?" + new URLSearchParams(params), 15000);
+    rows = await requestJson<Game[]>(url, 15000);
   } catch (error) {
     if (error instanceof HttpJsonError && [502, 503].includes(error.status || 0)) {
       throw new Error("Game catalog is unavailable. Check the IGDB Worker setup.");
@@ -33,6 +33,33 @@ async function games(params: Record<string,string>) {
     throw error;
   }
   if (!Array.isArray(rows)) throw new Error("Invalid IGDB response");
+  return rows;
+}
+
+// Only public IGDB responses belong here. Callers get fresh mapped arrays.
+const cache = new Map<string, { rows: Game[]; expires: number }>();
+const pending = new Map<string, Promise<Game[]>>();
+
+async function games(params: Record<string,string>) {
+  const url = endpoint + "?" + new URLSearchParams(params);
+  const cached = cache.get(url);
+  let rows: Game[];
+  if (cached && cached.expires > Date.now()) {
+    rows = cached.rows;
+  } else {
+    let request = pending.get(url);
+    if (!request) {
+      const ttlMinutes = params.id ? 1440 : params.trending ? 60 : params.q ? 5 : 30;
+      request = fetchRows(url).then(result => {
+        cache.delete(url);
+        if (cache.size >= 32) cache.delete(cache.keys().next().value!);
+        cache.set(url, { rows: result, expires: Date.now() + ttlMinutes * 60000 });
+        return result;
+      }).finally(() => pending.delete(url));
+      pending.set(url, request);
+    }
+    rows = await request;
+  }
   return rows.map(g => {
     const genres = names(g.genres);
     const modes = names(g.game_modes);
