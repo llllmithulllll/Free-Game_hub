@@ -4,7 +4,8 @@ import { ACCENT_THEMES, createThemedStyles, themeColors, useAppTheme, useThemedA
 import { Ionicons } from "@expo/vector-icons";
 import GamingBackdrop from "@/components/GamingBackdrop";
 import ProfileAvatar from "@/components/ProfileAvatar";
-import { useFocusEffect, useRouter } from "expo-router";
+import { Link, useFocusEffect, useRouter } from "expo-router";
+import { privacyPolicyUrl } from "@/lib/privacy";
 
 import {
   signOut,
@@ -876,6 +877,17 @@ export default function Profile() {
           <View style={styles.separator} />
 
           {/* ACCOUNT SETTINGS */}
+
+          <Link href={privacyPolicyUrl} asChild>
+            <TouchableOpacity style={styles.settingsRow} accessibilityRole="link">
+              <View style={styles.settingsIcon}>
+                <Ionicons name="shield-outline" size={20} color={themeColors.accentText} />
+              </View>
+              <Text style={[styles.settingsTitle, styles.settingsTextContainer]}>Privacy Policy</Text>
+              <Ionicons name="open-outline" size={18} color={themeColors.muted} />
+            </TouchableOpacity>
+          </Link>
+          <View style={styles.separator} />
 
           <TouchableOpacity
             style={

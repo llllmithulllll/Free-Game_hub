@@ -1,7 +1,8 @@
 import { auth } from "@/lib/firebase";
 import { createThemedStyles, themeColors, useAppTheme } from "@/lib/theme";
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { Link, useRouter } from "expo-router";
+import { privacyPolicyUrl } from "@/lib/privacy";
 import { signInWithEmailAndPassword, signOut } from "firebase/auth";
 import React, { useState } from "react";
 import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
@@ -109,6 +110,7 @@ export default function Login() {
           <Pressable onPress={() => router.push("/signup")}>
             <Text style={styles.linkText}>New gamer here? <Text style={styles.linkTextBold}>Create Account</Text></Text>
           </Pressable>
+          <Link href={privacyPolicyUrl} style={styles.linkText}>Privacy Policy</Link>
         </View>
       </ScrollView>
     </View>
