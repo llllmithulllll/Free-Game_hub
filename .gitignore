@@ -51,6 +51,9 @@ app-example
 
 local.properties
 
+# Private Android release signing key and local GitHub secret values
+/.local-signing/
+
 # Cloudflare Worker build cache
 .wrangler/
 
