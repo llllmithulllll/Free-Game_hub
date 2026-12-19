@@ -22,10 +22,25 @@ async function accessToken(env) {
 const fields = "name,url,cover.image_id,genres.name,themes.name,platforms.name,game_modes.name,player_perspectives.name,first_release_date,game_type.type,involved_companies.company.name,involved_companies.developer,involved_companies.publisher,age_ratings.rating_content_descriptions.description,age_ratings.rating_category.rating,alternative_names.name";
 const types = 'game_type.type = ("Main Game","DLC Addon","Expansion","Standalone Expansion","Episode","Season","Remake","Remaster","Expanded Game","Port","Bundle")';
 
+async function twitchTop(headers) {
+  try {
+    const response = await fetch("https://api.twitch.tv/helix/games/top?first=100", {
+      headers, signal: AbortSignal.timeout(3500),
+    });
+    if (!response.ok) return [];
+    const { data } = await response.json();
+    // Skip unlinked categories and preserve Twitch's viewer ordering.
+    return [...new Set(data.map(item => item.igdb_id)
+      .filter(id => /^[1-9][0-9]{0,9}$/.test(id)).map(Number))].slice(0, 80);
+  } catch {
+    return [];
+  }
+}
+
 export async function catalog(url, env, ctx, json, origin) {
   const id = url.searchParams.get("id");
   const q = url.searchParams.get("q")?.trim();
-  const trending = url.searchParams.get("trending") === "1";
+  const trending = !id && !q && url.searchParams.get("trending") === "1";
   const page = Number(url.searchParams.get("page") || 1);
   if ((id !== null && !/^[1-9][0-9]{0,9}$/.test(id)) || (q !== undefined && (!q || q.length > 160)) ||
       !Number.isInteger(page) || page < 1 || page > 10000) return json({error:"Invalid catalog request"},400,origin);
@@ -36,7 +51,13 @@ export async function catalog(url, env, ctx, json, origin) {
     const cached = await caches.default.match(key);
     if (cached) return json(await cached.json(),200,origin);
     let trendingIds = [];
-    if (trending && !id && !q) {
+    let live = false;
+    if (trending) {
+      stage = "Twitch authentication";
+      trendingIds = await twitchTop({"Client-ID": env.IGDB_CLIENT_ID, Authorization: "Bearer " + await accessToken(env)});
+      live = trendingIds.length > 0;
+    }
+    if (trending && !live) {
       stage = "IGDB trending request";
       const access = await accessToken(env);
       const popular = await fetch("https://api.igdb.com/v4/popularity_primitives", {
@@ -66,9 +87,11 @@ export async function catalog(url, env, ctx, json, origin) {
     if (trending) {
       const rank = new Map(trendingIds.map((value, index) => [value, index]));
       games.sort((left, right) => (rank.get(left.id) ?? 999) - (rank.get(right.id) ?? 999));
+      if (live) games.forEach(game => { game.trendSource = "twitch"; });
     }
     stage = "cache write";
-    ctx.waitUntil(caches.default.put(key, Response.json(games,{headers:{"Cache-Control":"public,max-age=900"}})));
+    const ttl = trending && (!live || !games.length) ? 120 : 900;
+    ctx.waitUntil(caches.default.put(key, Response.json(games,{headers:{"Cache-Control":"public,max-age=" + ttl}})));
     return json(games,200,origin);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Catalog temporarily unavailable";

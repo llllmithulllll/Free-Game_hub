@@ -8,6 +8,7 @@ import { auth, db } from "@/lib/firebase";
 import { browseCatalog, catalogDetails, searchCatalog } from "@/lib/game-catalog";
 import { isSexualContentGame, shouldFilterSexualContent } from "@/lib/content-filter";
 import { useThemedAlert } from "@/lib/theme";
+import { useTrendingGames } from "@/lib/use-trending-games";
 import { randomizeGames, updateDiscoverySignals } from "@/lib/recommendations";
 
 type Game = Awaited<ReturnType<typeof browseCatalog>>[number];
@@ -27,6 +28,15 @@ const details = (game: Game) => ({ pathname: "/details" as const, params: {id: g
 function Spotlight({games}: {games: Game[]}) {
   const [index, setIndex] = useState(0);
   const game = games[index % games.length];
+  useEffect(() => {
+    if (games.length < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = setInterval(() => {
+      if (!document.hidden && !document.querySelector(".spot:hover, .spot:focus-within")) {
+        setIndex(i => i + 1);
+      }
+    }, 7000);
+    return () => clearInterval(timer);
+  }, [games.length]);
   const [art, setArt] = useState({id:"", url:""});
   useEffect(() => {
     let active = true;
@@ -39,7 +49,7 @@ function Spotlight({games}: {games: Game[]}) {
   return <section className="spot" aria-label="Featured games">
     <img alt="" className="scene" src={art.id === game.id ? art.url : game.thumbnail}/>
     <div className="spot-copy">
-      <strong>IN THE SPOTLIGHT</strong>
+      <strong>{game.trendSource === "twitch" ? "TRENDING ON TWITCH" : "IN THE SPOTLIGHT"}</strong>
       <h2>{game.title}</h2>
       <p>{[game.releaseDate?.slice(0,4), ...game.genres.slice(0,3)].filter(Boolean).join("  ·  ")}</p>
       <Link className="primary" href={details(game)}>Explore game <Ionicons name="arrow-forward" color="currentColor" size={16}/></Link>
@@ -149,7 +159,8 @@ export default function Store() {
     return safe.filter(g => g.title.toLowerCase().includes(term)).sort((a,b) => score(b)-score(a));
   },[games,matches,remote,term,hide,prefs]);
   const results = source.filter(g => filters.every(([group,name]) => labels(g,group).includes(name)));
-  const featured = results.filter(g => g.thumbnail).slice(0,5);
+  const trending = useTrendingGames(hide, prefs.categories);
+  const featured = (trending.length ? trending : results.filter(g => g.thumbnail)).slice(0,5);
   const toggle = (group: Group,name: string) => setFilters(current => current.some(([k,n]) => k === group && name === n)
     ? current.filter(([k,n]) => k !== group || n !== name) : [...current,[group,name]]);
   const save = async (game: Game) => {

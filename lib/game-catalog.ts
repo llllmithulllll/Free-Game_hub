@@ -6,6 +6,7 @@ const endpoint = gameServiceBaseUrl + "/catalog";
 
 type Named = { name: string };
 type Game = {
+  trendSource?: "twitch";
   id: number; name: string; url: string; cover?: { image_id: string }; genres?: Named[];
   themes?: Named[]; game_modes?: Named[]; platforms?: Named[]; alternative_names?: Named[];
   player_perspectives?: Named[]; first_release_date?: number; game_type?: { type: string };
@@ -49,7 +50,7 @@ async function games(params: Record<string,string>) {
   } else {
     let request = pending.get(url);
     if (!request) {
-      const ttlMinutes = params.id ? 1440 : params.trending ? 60 : params.q ? 5 : 30;
+      const ttlMinutes = params.id ? 1440 : params.trending ? 15 : params.q ? 5 : 30;
       request = fetchRows(url).then(result => {
         cache.delete(url);
         if (cache.size >= 32) cache.delete(cache.keys().next().value!);
@@ -70,6 +71,7 @@ async function games(params: Record<string,string>) {
     if (tags.includes("Action") && !genres.includes("Action")) genres.push("Action");
     return {
       id: "igdb-" + g.id, title:g.name, genres, genre:genres[0] || "Game", tags,
+      ...(g.trendSource === "twitch" ? {trendSource: g.trendSource} : {}),
       platforms:names(g.platforms), modes, perspectives:names(g.player_perspectives),
       developers, publishers, gameType:g.game_type?.type || "Game",
       releaseDate:typeof g.first_release_date === "number" ? new Date(g.first_release_date * 1000).toISOString().slice(0, 10) : null,

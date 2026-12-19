@@ -9,7 +9,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import Head from "expo-router/head";
 import { useRouter } from "expo-router";
 import { isSexualContentGame, shouldFilterSexualContent } from "@/lib/content-filter";
-import { browseCatalog, searchCatalog, trendingCatalog, removePlatformSuffix } from "@/lib/game-catalog";
+import { browseCatalog, searchCatalog, removePlatformSuffix } from "@/lib/game-catalog";
+import { useTrendingGames } from "@/lib/use-trending-games";
 import { randomizeGames, type DiscoveryState, updateDiscoverySignals } from "@/lib/recommendations";
 
 import Animated, { FadeIn, FadeInUp, ReduceMotion } from "react-native-reanimated";
@@ -145,7 +146,6 @@ export default function Home() {
 
   const [filterVisible, setFilterVisible] = useState(false);
   const [mobileShelf, setMobileShelf] = useState("All");
-  const [trendingGames, setTrendingGames] = useState<any[]>([]);
   const focused = useIsFocused();
   const [featuredIndex, setFeaturedIndex] = useState(0);
 
@@ -162,6 +162,7 @@ export default function Home() {
   const [, setContentFilterRevision] = useState(0);
   const preferredCategoriesRef = useRef<string[]>([]);
   const filterSexualContentRef = useRef(true);
+  const trendingGames = useTrendingGames(filterSexualContentRef.current, preferredCategoriesRef.current);
   const discoveryState = useRef<DiscoveryState>({ recentIds: [], genreExposure: {} });
   const hasRecordedDiscovery = useRef(false);
 
@@ -180,22 +181,6 @@ export default function Home() {
 
   useEffect(() => {
     initializeData();
-    if (Platform.OS !== "web") {
-      const key = "@igdb_trending_v1";
-      void (async () => {
-        try {
-          const value = await AsyncStorage.getItem(key);
-          const cached = value && JSON.parse(value);
-          if (cached?.games?.length && Array.isArray(cached.games) && Date.now() - cached.time < 3600000) {
-            setTrendingGames(cached.games);
-            return;
-          }
-        } catch { /* A missing or unreadable cache can be rebuilt from IGDB. */ }
-        const games = await trendingCatalog();
-        setTrendingGames(games);
-        void AsyncStorage.setItem(key, JSON.stringify({ time: Date.now(), games })).catch(() => {});
-      })().catch(() => console.warn("Trending games unavailable"));
-    }
 
     return () => {
       if (searchTimeout.current) {
@@ -1068,14 +1053,12 @@ export default function Home() {
         (mobileShelf === "Nintendo" && /switch/i.test(platform))
       ))
     : filteredGames, [filteredGames, isWeb, mobileShelf]);
-  const hideMature = filterSexualContentRef.current;
   const trendingShelf = useMemo(() => !isWeb ? trendingGames.filter((game) =>
-    (!hideMature || !isSexualContentGame(game)) &&
     (mobileShelf === "All" || getNameList(game.platforms).some((platform) =>
       platform.toLowerCase().includes(mobileShelf.toLowerCase()) ||
       (mobileShelf === "PC" && /\b(pc|windows|linux|mac)\b/i.test(platform)) ||
       (mobileShelf === "Nintendo" && /switch/i.test(platform))
-    ))) : [], [trendingGames, isWeb, mobileShelf, hideMature]);
+    ))).slice(0, 10) : [], [trendingGames, isWeb, mobileShelf]);
   const featuredGame = (trendingShelf.length ? trendingShelf[featuredIndex % trendingShelf.length] : shelfGames[0]) || null;
   const isStorefront = !search.trim() && activeFilterCount === 0;
   const featuredId = featuredGame?.id;
@@ -1134,7 +1117,7 @@ export default function Home() {
       <View style={[styles.featuredCopy, !isWeb && { padding: 18 }]}>
         <Text style={[styles.featuredEyebrow, { color: isWeb ? "#f5c518" : colors.accent, fontSize: isWeb ? 12 : 10 }]}>{trendingShelf.length && !isWeb ? "TRENDING NOW" : "FEATURED GAME"}</Text>
         <Text style={[styles.featuredTitle, { color: "#fff", fontSize: isWeb ? 34 : 25, lineHeight: isWeb ? 40 : 29 }]} numberOfLines={2}>{featuredGame.title}</Text>
-        <Text style={[styles.featuredGenre, { color: "#eee", fontSize: isWeb ? 14 : 12, marginBottom: isWeb ? 18 : 12 }]} numberOfLines={1}>{featuredGame.genre} · {trendingShelf.length && !isWeb ? "Popular on IGDB" : "Picked for you"}</Text>
+        <Text style={[styles.featuredGenre, { color: "#eee", fontSize: isWeb ? 14 : 12, marginBottom: isWeb ? 18 : 12 }]} numberOfLines={1}>{featuredGame.genre} · {featuredGame.trendSource === "twitch" ? "Popular on Twitch" : trendingShelf.length ? "Popular on IGDB" : "Picked for you"}</Text>
         <View style={[styles.featuredCta, !isWeb && { backgroundColor: colors.accent, borderRadius: 13, paddingVertical: 9, paddingHorizontal: 13 }]}><Text style={[styles.featuredCtaText, !isWeb && { color: colors.onAccent }]}>Explore game</Text><Ionicons name="arrow-forward" size={16} color={isWeb ? "#111" : colors.onAccent} /></View>
       </View>
     </Pressable>
